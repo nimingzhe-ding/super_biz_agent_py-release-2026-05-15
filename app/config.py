@@ -4,6 +4,7 @@
 """
 
 from typing import Dict, Any
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -71,6 +72,18 @@ class Settings(BaseSettings):
     github_token: str = ""  # Optional GitHub API token for higher rate limits
     skill_search_top_k: int = 5
     skill_auto_precipitate: bool = False
+
+    @field_validator("debug", mode="before")
+    @classmethod
+    def parse_debug_value(cls, value: Any) -> bool:
+        """Accept common environment names in addition to boolean values."""
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized in {"release", "prod", "production"}:
+                return False
+            if normalized in {"debug", "dev", "development"}:
+                return True
+        return value
 
     @property
     def mcp_servers(self) -> Dict[str, Dict[str, Any]]:

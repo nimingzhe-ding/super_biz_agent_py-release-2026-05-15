@@ -5,7 +5,7 @@ Planner 节点：制定执行计划
 
 from textwrap import dedent
 from typing import Dict, Any, List
-from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_qwq import ChatQwen
 from pydantic import BaseModel, Field
 from loguru import logger
@@ -55,7 +55,7 @@ planner_prompt = ChatPromptTemplate.from_messages(
                 步骤4: 综合以上信息生成性能分析报告
             """).strip(),
         ),
-        ("placeholder", "messages"),
+        MessagesPlaceholder(variable_name="messages"),
     ]
 )
 

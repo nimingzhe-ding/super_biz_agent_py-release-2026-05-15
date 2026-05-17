@@ -5,7 +5,7 @@ Replanner 节点：重新规划或生成最终响应
 
 from textwrap import dedent
 from typing import Dict, Any, List
-from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_qwq import ChatQwen
 from pydantic import BaseModel, Field
 from loguru import logger
@@ -84,7 +84,7 @@ replanner_prompt = ChatPromptTemplate.from_messages(
                 "信息足够就响应，不要追求完美"
             """).strip(),
         ),
-        ("placeholder", "messages"),
+        MessagesPlaceholder(variable_name="messages"),
     ]
 )
 
@@ -103,7 +103,7 @@ response_prompt = ChatPromptTemplate.from_messages(
                 - 使用 Markdown 格式
             """).strip(),
         ),
-        ("placeholder", "messages"),
+        MessagesPlaceholder(variable_name="messages"),
     ]
 )
 
