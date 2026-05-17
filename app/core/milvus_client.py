@@ -17,21 +17,6 @@ from pymilvus import (
 from app.config import config
 
 
-def _patch_pymilvus_milvus_client_orm_alias() -> None:
-    """
-    langchain_milvus 内部创建的 MilvusClient 会将 _using 设为 ``cm-{id}``，
-    该别名未在 pymilvus.orm.connections 中注册；随后 ORM ``Collection(..., using=...)``
-    会抛出 ConnectionNotExistException: should create connection first.
-
-    在已通过 ``connections.connect(alias="default", ...)`` 建立连接后，
-    强制让 MilvusClient 使用 ``default`` 别名，与 ORM 一致。
-    """
-    # Monkey-patching third-party classes is fragile and can break across
-    # library versions. We avoid patching the class globally. Instead we keep
-    # this function as a no-op placeholder for compatibility.
-    return
-
-
 class MilvusClientManager:
     """Milvus 客户端管理器"""
 
@@ -66,24 +51,29 @@ class MilvusClientManager:
         try:
             logger.info(f"正在连接到 Milvus: {config.milvus_host}:{config.milvus_port}")
 
-            # 建立连接
-            connections.connect(
-                alias="default",
-                host=config.milvus_host,
-                port=str(config.milvus_port),
-                timeout=config.milvus_timeout / 1000,  # 转换为秒
-            )
-
-            # 创建客户端（加锁以避免并发创建）
+            # 加锁保护整个初始化过程，避免并发线程重复连接
             with self._lock:
-                if self._client is None:
-                    uri = f"http://{config.milvus_host}:{config.milvus_port}"
-                    self._client = MilvusClient(uri=uri)
-                    # 尽量保持与 ORM 的 alias 对齐
-                    try:
-                        setattr(self._client, "_using", "default")
-                    except Exception:
-                        pass
+                # 二等检查（在锁内）
+                if self._collection is not None and self._client is not None:
+                    logger.debug("Milvus 已连接（锁内检查），跳过重复 connect")
+                    return self._client
+
+                # 建立连接
+                connections.connect(
+                    alias="default",
+                    host=config.milvus_host,
+                    port=str(config.milvus_port),
+                    timeout=config.milvus_timeout / 1000,  # 转换为秒
+                )
+
+                # 创建客户端
+                uri = f"http://{config.milvus_host}:{config.milvus_port}"
+                self._client = MilvusClient(uri=uri)
+                # 尽量保持与 ORM 的 alias 对齐
+                try:
+                    setattr(self._client, "_using", "default")
+                except Exception:
+                    pass
 
             logger.info("成功连接到 Milvus")
 
@@ -138,10 +128,6 @@ class MilvusClientManager:
             logger.error(f"Milvus 操作失败: {e}")
             self.close()
             raise RuntimeError(f"Milvus 操作失败: {e}") from e
-        except ConnectionError as e:
-            logger.error(f"连接 Milvus 失败: {e}")
-            self.close()
-            raise RuntimeError(f"连接 Milvus 失败: {e}") from e
         except Exception as e:
             logger.error(f"连接 Milvus 失败: {e}")
             self.close()
@@ -149,7 +135,6 @@ class MilvusClientManager:
 
     def _collection_exists(self) -> bool:
         """检查 collection 是否存在"""
-        # pymilvus 的类型标注可能不准确，实际返回 bool
         result = utility.has_collection(self.COLLECTION_NAME)
         return bool(result)  # type: ignore[arg-type]
 

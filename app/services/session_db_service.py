@@ -81,6 +81,13 @@ class SessionDBService:
             rows = cursor.fetchall()
             return [dict(row) for row in rows]
 
+    def count_sessions(self) -> int:
+        """Return total number of sessions."""
+        with self._cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM sessions")
+            row = cursor.fetchone()
+            return row[0] if row else 0
+
     def get_session(self, session_id: str) -> Optional[Dict[str, Any]]:
         """Get a single session by ID."""
         with self._cursor() as cursor:
@@ -95,11 +102,18 @@ class SessionDBService:
     def create_session(
         self, session_id: str, title: str = "新对话", message_count: int = 0
     ) -> Dict[str, Any]:
-        """Create a new session. Returns the created session."""
+        """Create a new session. Returns the created session.
+
+        If the session already exists, preserves the original ``created_at``.
+        """
+        existing = self.get_session(session_id)
+        if existing is not None:
+            return existing
+
         now = datetime.now(timezone.utc).isoformat()
         with self._cursor() as cursor:
             cursor.execute(
-                "INSERT OR REPLACE INTO sessions (id, title, created_at, updated_at, message_count) "
+                "INSERT INTO sessions (id, title, created_at, updated_at, message_count) "
                 "VALUES (?, ?, ?, ?, ?)",
                 (session_id, title, now, now, message_count),
             )

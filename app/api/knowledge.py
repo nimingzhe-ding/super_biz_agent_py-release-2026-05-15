@@ -25,6 +25,8 @@ MAX_FILE_SIZE = 50 * 1024 * 1024
 @router.get("/knowledge/files")
 async def list_knowledge_files(limit: int = 100, offset: int = 0):
     """List all indexed knowledge files."""
+    if limit < 1 or offset < 0:
+        raise HTTPException(status_code=400, detail="limit must be >= 1 and offset must be >= 0")
     try:
         sources = vector_store_manager.list_sources()
 
@@ -221,7 +223,7 @@ async def upload_and_index(file: UploadFile = File(...)):
 
 
 class UrlIngestRequest(BaseModel):
-    url: str = Field(..., description="Web page URL to fetch and index")
+    url: str = Field(..., description="Web page URL to fetch and index", pattern=r"^https?://")
     title: Optional[str] = Field(None, description="Optional custom display name")
 
 

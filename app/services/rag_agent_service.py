@@ -7,6 +7,8 @@
 import re
 from typing import Annotated, Any, AsyncGenerator, Dict, Sequence
 
+import asyncio
+
 from langchain.agents import create_agent
 from langchain_core.messages import (
     BaseMessage,
@@ -103,50 +105,56 @@ class RagAgentService:
         # Agent 初始化（会在异步方法中完成）
         self.agent = None
         self._agent_initialized = False
+        self._init_lock = asyncio.Lock()
 
         logger.info(f"RAG Agent 服务初始化完成 (ChatQwen), model={self.model_name}, streaming={streaming}")
 
     async def _initialize_agent(self):
         """异步初始化 Agent（包括 MCP 工具）"""
+        # 快速检查避免不必要的锁争用
         if self._agent_initialized:
             return
 
-        # 使用全局 MCP 客户端管理器（带重试拦截器）
-        if self.model is None:
-            self.model = ChatQwen(
-                model=self.model_name,
-                api_key=config.dashscope_api_key,
-                temperature=0.7,
-                streaming=self.streaming,
+        async with self._init_lock:
+            # 双重检查：锁内再次确认
+            if self._agent_initialized:
+                return
+
+            # 使用全局 MCP 客户端管理器（带重试拦截器）
+            if self.model is None:
+                self.model = ChatQwen(
+                    model=self.model_name,
+                    api_key=config.dashscope_api_key,
+                    temperature=0.7,
+                    streaming=self.streaming,
+                )
+
+            # MCP 客户端与工具加载为最好努力（fallback），避免因 MCP 不可用导致 Agent 无法初始化
+            try:
+                mcp_client = await get_mcp_client_with_retry()
+                mcp_tools = await mcp_client.get_tools()
+                logger.info(f"成功加载 {len(mcp_tools)} 个 MCP 工具")
+            except Exception as e:
+                logger.warning(f"加载 MCP 工具失败，Agent 将退化为仅本地工具: {e}")
+                mcp_tools = []
+
+            # 将 MCP 工具添加到实例变量中
+            self.mcp_tools = mcp_tools
+
+            # 合并所有工具（包括动态技能工具）
+            from app.tools.skill_tool import get_dynamic_skill_tools
+            skill_tools = get_dynamic_skill_tools()
+            all_tools = self.tools + self.mcp_tools + skill_tools
+
+            if self.model is None:
+                raise RuntimeError("Model not initialized before agent creation")
+            self.agent = create_agent(
+                self.model,
+                tools=all_tools,
+                checkpointer=self.checkpointer,
             )
 
-        # MCP 客户端与工具加载为最好努力（fallback），避免因 MCP 不可用导致 Agent 无法初始化
-        try:
-            mcp_client = await get_mcp_client_with_retry()
-            mcp_tools = await mcp_client.get_tools()
-            logger.info(f"成功加载 {len(mcp_tools)} 个 MCP 工具")
-        except Exception as e:
-            logger.warning(f"加载 MCP 工具失败，Agent 将退化为仅本地工具: {e}")
-            mcp_tools = []
-
-        # 将 MCP 工具添加到实例变量中
-        self.mcp_tools = mcp_tools
-
-        # 合并所有工具（包括动态技能工具）
-        from app.tools.skill_tool import get_dynamic_skill_tools
-        skill_tools = get_dynamic_skill_tools()
-        all_tools = self.tools + self.mcp_tools + skill_tools
-
-        if self.model is None:
-            raise RuntimeError("Model not initialized before agent creation")
-        self.agent = create_agent(
-            self.model,
-            tools=all_tools,
-            checkpointer=self.checkpointer,
-        )
-
-        self._agent_initialized = True
-
+            self._agent_initialized = True
 
         if all_tools:
             tool_names = [tool.name if hasattr(tool, "name") else str(tool) for tool in all_tools]

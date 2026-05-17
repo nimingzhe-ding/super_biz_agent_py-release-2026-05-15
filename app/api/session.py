@@ -28,9 +28,16 @@ class SyncRequest(BaseModel):
 @router.get("/sessions")
 async def list_sessions(limit: int = 50, offset: int = 0):
     """List sessions with pagination."""
+    if limit < 1 or offset < 0:
+        raise HTTPException(status_code=400, detail="limit must be >= 1 and offset must be >= 0")
     try:
         sessions = session_db_service.list_sessions(limit=limit, offset=offset)
-        return {"code": 200, "message": "success", "data": sessions}
+        total = session_db_service.count_sessions()
+        return {
+            "code": 200,
+            "message": "success",
+            "data": {"total": total, "sessions": sessions},
+        }
     except Exception as e:
         logger.error(f"List sessions failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))

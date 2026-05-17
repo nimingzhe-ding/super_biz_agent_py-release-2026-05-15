@@ -58,6 +58,15 @@ async def lifespan(app: FastAPI):
 
     logger.info("Closing Milvus connection...")
     milvus_manager.close()
+    logger.info("Closing database connections...")
+    try:
+        session_db_service.close()
+    except Exception as e:
+        logger.warning(f"Failed to close session database: {e}")
+    try:
+        skill_db_service.close()
+    except Exception as e:
+        logger.warning(f"Failed to close skill database: {e}")
     logger.info(f"{config.app_name} stopped")
 
 
@@ -68,12 +77,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# 当 allow_credentials=True 时，不能使用 * 通配符（Fetch 标准禁止）
+_cors_uses_wildcard = "*" in config.cors_allowed_origins
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.cors_allowed_origins,
-    allow_credentials="*" not in config.cors_allowed_origins,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=not _cors_uses_wildcard,
+    allow_methods=["*"] if _cors_uses_wildcard else ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+    allow_headers=["*"] if _cors_uses_wildcard else ["Content-Type", "Authorization", "Accept", "X-Requested-With"],
 )
 
 app.include_router(health.router, tags=["health"])

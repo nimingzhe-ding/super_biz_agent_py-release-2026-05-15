@@ -85,11 +85,23 @@ class VectorSearchService:
             search_results = []
             for hits in results:
                 for hit in hits:
+                    # PyMilvus 不同版本的 entity 访问方式不同：
+                    # 新版本用属性访问 (hit.entity.id)，旧版本支持 .get()
+                    entity = hit.entity
+                    try:
+                        _id = entity.get("id") if hasattr(entity, "get") else entity.id
+                        _content = entity.get("content") if hasattr(entity, "get") else entity.content
+                        _meta = entity.get("metadata", {}) if hasattr(entity, "get") else getattr(entity, "metadata", {})
+                    except (AttributeError, KeyError):
+                        # 最后的兜底：尝试直接属性访问
+                        _id = getattr(entity, "id", "")
+                        _content = getattr(entity, "content", "")
+                        _meta = getattr(entity, "metadata", {})
                     result = SearchResult(
-                        id=hit.entity.get("id"),
-                        content=hit.entity.get("content"),
+                        id=_id,
+                        content=_content,
                         score=hit.distance,  # L2 距离，越小越相似
-                        metadata=hit.entity.get("metadata", {}),
+                        metadata=_meta,
                     )
                     search_results.append(result)
 

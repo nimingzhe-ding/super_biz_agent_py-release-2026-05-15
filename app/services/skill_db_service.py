@@ -153,6 +153,21 @@ class SkillDBService:
             rows = cursor.fetchall()
             return [self._row_to_dict(row) for row in rows]
 
+    def count_skills(self, category: Optional[str] = None, enabled_only: bool = False) -> int:
+        """Return total number of skills matching filters."""
+        conditions = []
+        params: list = []
+        if category:
+            conditions.append("category = ?")
+            params.append(category)
+        if enabled_only:
+            conditions.append("enabled = 1")
+        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        with self._cursor() as cursor:
+            cursor.execute(f"SELECT COUNT(*) FROM skills {where}", params)
+            row = cursor.fetchone()
+            return row[0] if row else 0
+
     def update_skill(
         self,
         skill_id: str,

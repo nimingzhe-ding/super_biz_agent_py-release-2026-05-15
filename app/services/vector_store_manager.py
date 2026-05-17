@@ -132,7 +132,7 @@ class VectorStoreManager:
             results = collection.query(
                 expr='id != ""',
                 output_fields=["metadata"],
-                limit=10000,
+                limit=50000,
             )
             sources = set()
             for row in results:
@@ -153,6 +153,10 @@ class VectorStoreManager:
         ``_file_name`` in metadata is updated.  For URL-based sources,
         the source ID is the URL itself and doesn't change.
 
+        Note: Due to Milvus lacking transactions, this operation is
+        inherently non-atomic.  The source data is held in memory during
+        the delete+insert window so a retry is possible on failure.
+
         Args:
             old_source: The current ``_source`` metadata value.
             new_name: New display name to set as ``_file_name``.
@@ -170,7 +174,7 @@ class VectorStoreManager:
             results = collection.query(
                 expr=expr,
                 output_fields=["id", "content", "metadata", "vector"],
-                limit=10000,
+                limit=50000,
             )
 
             if not results:
@@ -180,10 +184,7 @@ class VectorStoreManager:
             count = len(results)
             logger.info(f"Renaming source {old_source!r}: {count} entries to update")
 
-            # Delete old entries, then re-insert with updated metadata
-            collection.delete(expr)
-
-            # Build re-insert data
+            # Build re-insert data before deleting
             insert_data = {"id": [], "content": [], "metadata": [], "vector": []}
             for row in results:
                 meta = row.get("metadata", {})
@@ -198,7 +199,18 @@ class VectorStoreManager:
                 insert_data["metadata"].append(meta)
                 insert_data["vector"].append(row["vector"])
 
-            collection.insert(insert_data)
+            # Delete old entries, then re-insert with updated metadata
+            # (same PKs require delete-first; data is held in insert_data for retry)
+            collection.delete(expr)
+            try:
+                collection.insert(insert_data)
+            except Exception:
+                logger.error(
+                    f"Insert after delete failed for source {old_source!r}; "
+                    f"data for {count} entries is in memory and must be re-inserted"
+                )
+                raise
+
             logger.info(f"Renamed source {old_source!r} -> name={new_name!r}, updated {count} entries")
             return count
 

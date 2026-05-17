@@ -72,14 +72,13 @@ class FileExtractionService:
             )
 
         try:
-            doc = fitz.open(str(path))
-            text_parts = []
-            for page_num in range(len(doc)):
-                page = doc[page_num]
-                page_text = page.get_text()
-                if page_text.strip():
-                    text_parts.append(page_text)
-            doc.close()
+            with fitz.open(str(path)) as doc:
+                text_parts = []
+                for page_num in range(len(doc)):
+                    page = doc[page_num]
+                    page_text = page.get_text()
+                    if page_text.strip():
+                        text_parts.append(page_text)
 
             if not text_parts:
                 logger.warning(f"PDF file produced no text: {path}")
@@ -167,8 +166,9 @@ class FileExtractionService:
                 "Content-Type": "application/json",
             }
 
-            response = httpx.post(url, json=payload, headers=headers, timeout=60)
-            response.raise_for_status()
+            with httpx.Client(timeout=60) as client:
+                response = client.post(url, json=payload, headers=headers)
+                response.raise_for_status()
 
             result = response.json()
             content = result["choices"][0]["message"]["content"]

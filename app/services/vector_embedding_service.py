@@ -48,53 +48,43 @@ class DashScopeEmbeddings(Embeddings):
         if not texts:
             return []
 
-        try:
-            logger.info(f"Embedding {len(texts)} documents")
-            # Simple retry loop to handle transient network/API errors
-            attempts = 3
-            for attempt in range(1, attempts + 1):
-                try:
-                    response = self.client.embeddings.create(
-                        model=self.model,
-                        input=texts,
-                        dimensions=self.dimensions,
-                        encoding_format="float",
-                    )
-                    return [item.embedding for item in response.data]
-                except Exception as e:
-                    logger.warning(f"Embedding attempt {attempt} failed: {e}")
-                    if attempt == attempts:
-                        logger.error(f"Batch embedding failed after {attempts} attempts: {e}")
-                        raise RuntimeError(f"Batch embedding failed: {e}") from e
-                    time.sleep(0.5 * (2 ** (attempt - 1)))
-        except Exception as e:
-            logger.error(f"Batch embedding failed: {e}")
-            raise RuntimeError(f"Batch embedding failed: {e}") from e
+        logger.info(f"Embedding {len(texts)} documents")
+        # Simple retry loop to handle transient network/API errors
+        attempts = 3
+        for attempt in range(1, attempts + 1):
+            try:
+                response = self.client.embeddings.create(
+                    model=self.model,
+                    input=texts,
+                    dimensions=self.dimensions,
+                    encoding_format="float",
+                )
+                return [item.embedding for item in response.data]
+            except Exception as e:
+                logger.warning(f"Embedding attempt {attempt} failed: {e}")
+                if attempt == attempts:
+                    raise RuntimeError(f"Batch embedding failed after {attempts} attempts: {e}") from e
+                time.sleep(0.5 * (2 ** (attempt - 1)))
 
     def embed_query(self, text: str) -> List[float]:
         if not text or not text.strip():
             raise ValueError("Query text cannot be empty")
 
-        try:
-            attempts = 3
-            for attempt in range(1, attempts + 1):
-                try:
-                    response = self.client.embeddings.create(
-                        model=self.model,
-                        input=text,
-                        dimensions=self.dimensions,
-                        encoding_format="float",
-                    )
-                    return response.data[0].embedding
-                except Exception as e:
-                    logger.warning(f"Query embedding attempt {attempt} failed: {e}")
-                    if attempt == attempts:
-                        logger.error(f"Query embedding failed after {attempts} attempts: {e}")
-                        raise RuntimeError(f"Query embedding failed: {e}") from e
-                    time.sleep(0.5 * (2 ** (attempt - 1)))
-        except Exception as e:
-            logger.error(f"Query embedding failed: {e}")
-            raise RuntimeError(f"Query embedding failed: {e}") from e
+        attempts = 3
+        for attempt in range(1, attempts + 1):
+            try:
+                response = self.client.embeddings.create(
+                    model=self.model,
+                    input=text,
+                    dimensions=self.dimensions,
+                    encoding_format="float",
+                )
+                return response.data[0].embedding
+            except Exception as e:
+                logger.warning(f"Query embedding attempt {attempt} failed: {e}")
+                if attempt == attempts:
+                    raise RuntimeError(f"Query embedding failed after {attempts} attempts: {e}") from e
+                time.sleep(0.5 * (2 ** (attempt - 1)))
 
 
 class LazyDashScopeEmbeddings(Embeddings):

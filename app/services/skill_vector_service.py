@@ -224,9 +224,10 @@ class SkillVectorService:
             matches = []
             for hits in results:
                 for hit in hits:
-                    meta = hit.entity.get("metadata", {})
-                    skill_id = meta.get("skill_id", "")
-                    score = 1.0 - hit.distance  # Convert L2 distance to similarity
+                    meta = hit.entity.get("metadata", {}) if hasattr(hit.entity, "get") else getattr(hit.entity, "metadata", {})
+                    skill_id = meta.get("skill_id", "") if isinstance(meta, dict) else ""
+                    # L2 距离无上界，使用 1/(1+d) 将距离映射到 (0,1] 相似度
+                    score = 1.0 / (1.0 + hit.distance)
                     matches.append((skill_id, score, meta))
 
             logger.debug(f"Skill search: query={query!r}, found={len(matches)}")

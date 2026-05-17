@@ -3,7 +3,8 @@
     "allow": [
       "Bash(python:*)",
       "Bash(node:*)",
-      "Bash(pip list:*)"
+      "Bash(pip list:*)",
+      "Bash(.venv/Scripts/python.exe:*)"
     ]
   }
 }

@@ -25,6 +25,8 @@ async def list_skills(
     limit: int = 100,
     offset: int = 0,
 ):
+    if limit < 1 or offset < 0:
+        raise HTTPException(status_code=400, detail="limit must be >= 1 and offset must be >= 0")
     """List all skills with optional filters."""
     try:
         skills = skill_service.list_skills(
@@ -33,10 +35,11 @@ async def list_skills(
             limit=limit,
             offset=offset,
         )
+        total = skill_service.count_skills(category=category, enabled_only=enabled_only)
         return {
             "code": 200,
             "message": "success",
-            "data": {"total": len(skills), "skills": skills},
+            "data": {"total": total, "skills": skills},
         }
     except Exception as e:
         logger.error(f"List skills failed: {e}")
@@ -46,10 +49,16 @@ async def list_skills(
 @router.get("/skills/{skill_id}")
 async def get_skill(skill_id: str):
     """Get a single skill by ID."""
-    skill = skill_service.get_skill(skill_id)
-    if not skill:
-        raise HTTPException(status_code=404, detail=f"Skill not found: {skill_id}")
-    return {"code": 200, "message": "success", "data": skill}
+    try:
+        skill = skill_service.get_skill(skill_id)
+        if not skill:
+            raise HTTPException(status_code=404, detail=f"Skill not found: {skill_id}")
+        return {"code": 200, "message": "success", "data": skill}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Get skill failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/skills")

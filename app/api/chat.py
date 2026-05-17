@@ -55,15 +55,7 @@ async def chat(request: ChatRequest):
 
     except Exception as e:
         logger.error(f"对话接口错误: {e}")
-        return {
-            "code": 500,
-            "message": "error",
-            "data": {
-                "success": False,
-                "answer": None,
-                "errorMessage": str(e)
-            }
-        }
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/chat_stream")
@@ -173,6 +165,14 @@ async def chat_stream(request: ChatRequest):
                 "data": json.dumps({
                     "type": "error",
                     "data": str(e)
+                }, ensure_ascii=False)
+            }
+            # Send done event so the client knows the stream is terminated
+            yield {
+                "event": "message",
+                "data": json.dumps({
+                    "type": "done",
+                    "data": {"answer": None, "error": str(e)}
                 }, ensure_ascii=False)
             }
 

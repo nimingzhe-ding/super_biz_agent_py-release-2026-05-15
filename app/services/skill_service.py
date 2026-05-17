@@ -61,6 +61,10 @@ class SkillService:
         except Exception as e:
             logger.warning(f"Failed to embed skill {skill['id']}: {e}")
 
+        # Invalidate cached dynamic skill tools so changes take effect immediately
+        from app.tools.skill_tool import invalidate_skill_tools_cache
+        invalidate_skill_tools_cache()
+
         logger.info(f"Created skill: id={skill['id']}, name={name}, category={category}")
         return skill
 
@@ -83,6 +87,14 @@ class SkillService:
             offset=offset,
         )
 
+    def count_skills(
+        self,
+        category: Optional[str] = None,
+        enabled_only: bool = False,
+    ) -> int:
+        """Return total number of skills matching filters."""
+        return skill_db_service.count_skills(category=category, enabled_only=enabled_only)
+
     def update_skill(self, skill_id: str, **kwargs) -> Optional[Dict[str, Any]]:
         """Update skill in SQLite + re-embed in Milvus."""
         skill = skill_db_service.update_skill(skill_id, **kwargs)
@@ -104,6 +116,9 @@ class SkillService:
                     )
                 except Exception as e:
                     logger.warning(f"Failed to re-embed skill {skill_id}: {e}")
+        # Invalidate cached dynamic skill tools
+        from app.tools.skill_tool import invalidate_skill_tools_cache
+        invalidate_skill_tools_cache()
         return skill
 
     def delete_skill(self, skill_id: str) -> bool:
@@ -114,11 +129,19 @@ class SkillService:
         except Exception as e:
             logger.warning(f"Failed to delete skill embedding {skill_id}: {e}")
 
-        return skill_db_service.delete_skill(skill_id)
+        result = skill_db_service.delete_skill(skill_id)
+        # Invalidate cached dynamic skill tools
+        from app.tools.skill_tool import invalidate_skill_tools_cache
+        invalidate_skill_tools_cache()
+        return result
 
     def toggle_skill(self, skill_id: str, enabled: bool) -> Optional[Dict[str, Any]]:
         """Enable or disable a skill."""
-        return skill_db_service.update_skill(skill_id, enabled=enabled)
+        result = skill_db_service.update_skill(skill_id, enabled=enabled)
+        # Invalidate cached dynamic skill tools
+        from app.tools.skill_tool import invalidate_skill_tools_cache
+        invalidate_skill_tools_cache()
+        return result
 
     # ── Semantic Search ───────────────────────────────────────────────────
 

@@ -111,7 +111,9 @@ def build_skill_tool(skill: Dict[str, Any]) -> Optional[BaseTool]:
     """
     skill_id = skill.get("id", "")
     skill_name = skill.get("name", "unnamed_skill")
-    tool_name = f"skill_{skill_id[:8]}"
+    # 使用完整 skill_id 的合法字符构建工具名，避免截断导致冲突
+    safe_id = "".join(c if c.isalnum() else "_" for c in skill_id)
+    tool_name = f"skill_{safe_id}"
 
     prompt_template = skill.get("prompt_template")
     mcp_config = skill.get("mcp_server_config")

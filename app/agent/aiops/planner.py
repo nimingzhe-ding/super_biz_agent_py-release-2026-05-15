@@ -55,7 +55,7 @@ planner_prompt = ChatPromptTemplate.from_messages(
                 步骤4: 综合以上信息生成性能分析报告
             """).strip(),
         ),
-        ("placeholder", "{messages}"),
+        ("placeholder", "messages"),
     ]
 )
 
@@ -79,8 +79,10 @@ async def planner(state: PlanExecuteState) -> Dict[str, Any]:
         experience_docs = ""
         try:
             # retrieve_knowledge 使用 response_format="content_and_artifact"
-            # ainvoke() 只返回 content（字符串），不是元组
-            context_str = await retrieve_knowledge.ainvoke({"query": input_text})
+            # ainvoke() 返回 ToolMessage，需要通过 .content 获取内容
+            result = await retrieve_knowledge.ainvoke({"query": input_text})
+            # ToolMessage 的 content 属性是字符串，artifact 是文档列表
+            context_str = result.content if hasattr(result, 'content') else str(result)
             if context_str and context_str.strip():
                 experience_docs = context_str
                 logger.info(f"找到相关经验文档，长度: {len(experience_docs)}")
@@ -108,7 +110,7 @@ async def planner(state: PlanExecuteState) -> Dict[str, Any]:
         skills_context = ""
         try:
             from app.services.skill_service import skill_service
-            relevant_skills = await skill_service.get_relevant_skills_for_query(input_text, top_k=3)
+            relevant_skills = skill_service.get_relevant_skills_for_query(input_text, top_k=3)
             if relevant_skills:
                 skills_context = skill_service.get_skill_prompt_context(relevant_skills)
                 logger.info(f"找到 {len(relevant_skills)} 个相关技能")

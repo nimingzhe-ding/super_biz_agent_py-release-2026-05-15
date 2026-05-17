@@ -84,7 +84,7 @@ replanner_prompt = ChatPromptTemplate.from_messages(
                 "信息足够就响应，不要追求完美"
             """).strip(),
         ),
-        ("placeholder", "{messages}"),
+        ("placeholder", "messages"),
     ]
 )
 
@@ -103,7 +103,7 @@ response_prompt = ChatPromptTemplate.from_messages(
                 - 使用 Markdown 格式
             """).strip(),
         ),
-        ("placeholder", "{messages}"),
+        ("placeholder", "messages"),
     ]
 )
 
@@ -165,7 +165,7 @@ async def replanner(state: PlanExecuteState) -> Dict[str, Any]:
 
     # 格式化已执行的步骤
     steps_summary = "\n".join([
-        f"步骤: {step}\n结果: {result[:300]}..."
+        f"步骤: {step}\n结果: {result[:300]}{'...' if len(result) > 300 else ''}"
         for step, result in past_steps
     ])
 
@@ -298,7 +298,7 @@ def _format_simple_steps(past_steps: list) -> str:
 
     formatted = []
     for i, (step, result) in enumerate(past_steps, 1):
-        result_preview = result[:200] + "..." if len(result) > 200 else result
+        result_preview = f"{result[:200]}{'...' if len(result) > 200 else ''}"
         formatted.append(f"{i}. **{step}**\n   {result_preview}\n")
 
     return "\n".join(formatted)
