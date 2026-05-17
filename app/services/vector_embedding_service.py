@@ -23,9 +23,10 @@ class DashScopeEmbeddings(Embeddings):
         if not api_key or api_key == "your-api-key-here":
             raise ValueError("Please set DASHSCOPE_API_KEY before using embeddings")
 
+        from app.config import config
         self.client = OpenAI(
             api_key=api_key,
-            base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+            base_url=config.dashscope_api_base,
         )
         self.model = model
         self.dimensions = dimensions

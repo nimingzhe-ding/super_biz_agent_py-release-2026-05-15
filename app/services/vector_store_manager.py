@@ -110,7 +110,7 @@ class VectorStoreManager:
             return docs
         except Exception as e:
             logger.error(f"Similarity search failed: {e}")
-            return []
+            raise RuntimeError(f"向量检索失败: {e}") from e
 
     def count_by_source(self, file_path: str) -> int:
         """Count vector chunks for a specific source file."""
@@ -121,15 +121,14 @@ class VectorStoreManager:
             result = collection.query(expr=expr, output_fields=["id"])
             return len(result)
         except Exception as e:
-            logger.warning(f"Count by source failed for {file_path}: {e}")
-            return 0
+            logger.error(f"Count by source failed for {file_path}: {e}")
+            raise RuntimeError(f"统计分块数失败: {e}") from e
 
     def list_sources(self) -> list:
         """List all unique source file paths in the vector store."""
         try:
             milvus_manager.connect()
             collection = milvus_manager.get_collection()
-            # Query all documents and extract unique sources
             results = collection.query(
                 expr='id != ""',
                 output_fields=["metadata"],
@@ -144,8 +143,68 @@ class VectorStoreManager:
                         sources.add(source)
             return list(sources)
         except Exception as e:
-            logger.warning(f"List sources failed: {e}")
-            return []
+            logger.error(f"List sources failed: {e}")
+            raise RuntimeError(f"列出知识源失败: {e}") from e
+
+    def rename_source(self, old_source: str, new_name: str) -> int:
+        """Rename a knowledge source display name.
+
+        For file-based sources, the source ID stays the same and only
+        ``_file_name`` in metadata is updated.  For URL-based sources,
+        the source ID is the URL itself and doesn't change.
+
+        Args:
+            old_source: The current ``_source`` metadata value.
+            new_name: New display name to set as ``_file_name``.
+
+        Returns:
+            int: Number of vector entries updated.
+        """
+        import json
+        try:
+            milvus_manager.connect()
+            collection = milvus_manager.get_collection()
+            expr = f'metadata["_source"] == {json.dumps(old_source)}'
+
+            # Query existing entries
+            results = collection.query(
+                expr=expr,
+                output_fields=["id", "content", "metadata", "vector"],
+                limit=10000,
+            )
+
+            if not results:
+                logger.warning(f"No vectors found for source: {old_source}")
+                return 0
+
+            count = len(results)
+            logger.info(f"Renaming source {old_source!r}: {count} entries to update")
+
+            # Delete old entries, then re-insert with updated metadata
+            collection.delete(expr)
+
+            # Build re-insert data
+            insert_data = {"id": [], "content": [], "metadata": [], "vector": []}
+            for row in results:
+                meta = row.get("metadata", {})
+                if isinstance(meta, dict):
+                    meta = dict(meta)  # copy
+                else:
+                    meta = {}
+                meta["_file_name"] = new_name
+
+                insert_data["id"].append(row["id"])
+                insert_data["content"].append(row.get("content", ""))
+                insert_data["metadata"].append(meta)
+                insert_data["vector"].append(row["vector"])
+
+            collection.insert(insert_data)
+            logger.info(f"Renamed source {old_source!r} -> name={new_name!r}, updated {count} entries")
+            return count
+
+        except Exception as e:
+            logger.error(f"Rename source failed: {old_source}, error={e}")
+            raise RuntimeError(f"重命名知识源失败: {e}") from e
 
 
 vector_store_manager = VectorStoreManager()

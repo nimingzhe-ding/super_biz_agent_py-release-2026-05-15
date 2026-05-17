@@ -104,7 +104,18 @@ async def planner(state: PlanExecuteState) -> Dict[str, Any]:
         # 格式化工具描述
         tools_description = format_tools_description(all_tools)
 
-        # 步骤3: 格式化经验文档上下文
+        # 步骤3: 查询相关技能
+        skills_context = ""
+        try:
+            from app.services.skill_service import skill_service
+            relevant_skills = await skill_service.get_relevant_skills_for_query(input_text, top_k=3)
+            if relevant_skills:
+                skills_context = skill_service.get_skill_prompt_context(relevant_skills)
+                logger.info(f"找到 {len(relevant_skills)} 个相关技能")
+        except Exception as e:
+            logger.warning(f"查询技能失败: {e}")
+
+        # 步骤4: 格式化经验文档上下文
         if experience_docs:
             experience_context = dedent(f"""
                 ## 相关经验文档
@@ -118,7 +129,10 @@ async def planner(state: PlanExecuteState) -> Dict[str, Any]:
         else:
             experience_context = ""
 
-        # 步骤4: 创建 LLM 并生成计划
+        if skills_context:
+            experience_context += f"\n\n## 相关技能经验\n\n{skills_context}\n\n---"
+
+        # 步骤5: 创建 LLM 并生成计划
         llm = ChatQwen(
             model=config.rag_model,
             api_key=config.dashscope_api_key,

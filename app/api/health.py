@@ -46,19 +46,23 @@ async def health_check():
     overall_status = "healthy"
     status_code = 200
     
-    # 如果 Milvus 不可用，服务不可用
+    # Milvus 不可用时服务降级但整体仍可用（RAG Chat 等不依赖向量的功能仍正常）
     if health_data["milvus"]["status"] != "connected":
-        overall_status = "unhealthy"
-        status_code = 503
-        health_data["error"] = "数据库不可用"
+        overall_status = "degraded"
+        health_data["warning"] = "向量数据库不可用，RAG检索功能受影响"
     
     health_data["status"] = overall_status
-    
+
+    messages = {
+        "healthy": "服务运行正常",
+        "degraded": "服务降级运行",
+    }
+
     return JSONResponse(
         status_code=status_code,
         content={
             "code": status_code,
-            "message": "服务运行正常" if overall_status == "healthy" else "服务不可用",
+            "message": messages.get(overall_status, "服务状态异常"),
             "data": health_data
         }
     )

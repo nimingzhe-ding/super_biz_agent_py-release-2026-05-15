@@ -67,6 +67,11 @@ class Settings(BaseSettings):
     # DashScope vision model for image OCR
     dashscope_vision_model: str = "qwen-vl-max"
 
+    # Skill feature
+    github_token: str = ""  # Optional GitHub API token for higher rate limits
+    skill_search_top_k: int = 5
+    skill_auto_precipitate: bool = False
+
     @property
     def mcp_servers(self) -> Dict[str, Dict[str, Any]]:
         """获取完整的 MCP 服务器配置"""

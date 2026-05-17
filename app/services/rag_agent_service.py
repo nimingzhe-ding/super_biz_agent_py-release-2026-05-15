@@ -132,10 +132,13 @@ class RagAgentService:
         # 将 MCP 工具添加到实例变量中
         self.mcp_tools = mcp_tools
 
-        # 合并所有工具
-        all_tools = self.tools + self.mcp_tools
+        # 合并所有工具（包括动态技能工具）
+        from app.tools.skill_tool import get_dynamic_skill_tools
+        skill_tools = get_dynamic_skill_tools()
+        all_tools = self.tools + self.mcp_tools + skill_tools
 
-        assert self.model is not None
+        if self.model is None:
+            raise RuntimeError("Model not initialized before agent creation")
         self.agent = create_agent(
             self.model,
             tools=all_tools,
@@ -318,8 +321,24 @@ class RagAgentService:
                                                 "node": node_name
                                             }
 
+                            # Check for tool calls in AIMessage
+                            tool_calls = getattr(token, 'tool_calls', None)
+                            if tool_calls:
+                                for tc in tool_calls:
+                                    tc_name = tc.get('name', 'unknown') if isinstance(tc, dict) else getattr(tc, 'name', 'unknown')
+                                    yield {
+                                        "type": "tool_call",
+                                        "data": {"tool": tc_name, "status": "start"}
+                                    }
+
                         # Extract sources from ToolMessage artifacts (RAG retrieval results)
                         if isinstance(token, ToolMessage):
+                            # Yield tool call end event
+                            tool_name = getattr(token, 'name', None) or 'unknown'
+                            yield {
+                                "type": "tool_call",
+                                "data": {"tool": tool_name, "status": "end"}
+                            }
                             artifact = getattr(token, 'artifact', None)
                             if artifact and isinstance(artifact, list):
                                 for doc in artifact:
@@ -353,7 +372,6 @@ class RagAgentService:
                 "type": "error",
                 "data": str(e)
             }
-            raise
 
     def get_session_history(self, session_id: str) -> list:
         """

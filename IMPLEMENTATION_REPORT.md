@@ -53,7 +53,9 @@ ON sessions(updated_at DESC);
 ### 前端改动
 
 - `app.js`：DOMContentLoaded 时调用 `syncSessionsWithBackend()` 合并数据
-- 保存/更新/删除会话时双写 localStorage + 后端
+- `saveCurrentChat()`：创建 localStorage 记录后，POST `/api/sessions` 双写后端
+- `updateCurrentChatHistory()`：更新 localStorage 后，PUT `/api/sessions/{id}` 双写后端
+- `deleteChatHistory()`：`Promise.allSettled` 并行调用 `/api/chat/clear`（清空 MemorySaver）+ `/api/sessions/{id}` DELETE（删除 SQLite 记录）
 
 ---
 
@@ -276,11 +278,11 @@ ON sessions(updated_at DESC);
 
 | 阶段 | 验证步骤 |
 |------|----------|
-| 阶段一 | 创建会话 → 重启服务 → 会话列表仍在；调用 `/api/sessions/sync` 合并数据 |
+| 阶段一 | 新建对话 → 检查 SQLite 中有记录 → 重启服务 → 会话列表仍在；删除对话 → SQLite 和 MemorySaver 同时清除 |
 | 阶段二 | 上传 PDF/Word/图片 → 向量库中有对应分块 → 问答可引用内容 |
 | 阶段三 | 知识库页面可见文件列表 → 可删除文件 → 拖拽上传生效 |
 | 阶段四 | 提问触发 RAG 检索后 → 回答底部显示参考来源标签 |
-| 阶段五 | 代码块可复制 → 上传有 toast 提示 → 文件列表有类型图标 |
+| 阶段五 | 代码块悬停出现复制按钮 → 上传有 toast 提示 → 文件列表有类型图标 |
 
 ---
 
@@ -312,3 +314,18 @@ ON sessions(updated_at DESC);
 - 知识库文件列表使用 CSS Grid 布局（6 列：文件名、类型、大小、分块数、时间、操作）
 - 代码复制按钮使用 `navigator.clipboard.writeText` API，绝对定位在 `<pre>` 块右上角
 - 上传进度使用 `setInterval` 模拟进度条，实际上传通过 `FormData` + `fetch` 完成
+
+---
+
+## 代码质量优化
+
+在初始实施后进行了以下代码质量优化：
+
+| 文件 | 优化内容 |
+|------|----------|
+| `static/app.js` | `saveCurrentChat()` 新增 POST `/api/sessions` 双写后端 |
+| `static/app.js` | `updateCurrentChatHistory()` 新增 PUT `/api/sessions/{id}` 双写后端 |
+| `static/app.js` | `deleteChatHistory()` 改为 `Promise.allSettled` 并行调用 MemorySaver 清空 + SQLite 删除 |
+| `app/services/rag_agent_service.py` | `import re` 从循环内部移至文件顶部 |
+| `app/api/knowledge.py` | 移除未使用的 `import os`、`from typing import Optional` |
+| `app/services/file_extraction_service.py` | 移除未使用的 `import io`、`from typing import Optional` |

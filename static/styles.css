@@ -86,38 +86,6 @@ body {
     white-space: nowrap;
 }
 
-.sidebar-btn {
-    width: 100%;
-    padding: 12px;
-    background: none;
-    border: none;
-    border-radius: 12px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 12px;
-    color: #202124;
-    font-size: 14px;
-    font-weight: 500;
-    transition: all 0.3s ease;
-}
-
-.sidebar-btn:hover {
-    background: #f1f3f4;
-}
-
-.sidebar-btn svg {
-    width: 20px;
-    height: 20px;
-    flex-shrink: 0;
-}
-
-.sidebar-btn span {
-    white-space: nowrap;
-}
-
-
 /* 历史对话区域 */
 .chat-history-section {
     flex: 1;
@@ -612,7 +580,7 @@ body {
     gap: 8px;
 }
 
-.tools-btn, .file-btn {
+.tools-btn {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -627,12 +595,12 @@ body {
     height: 36px;
 }
 
-.tools-btn:hover, .file-btn:hover {
+.tools-btn:hover {
     color: #202124;
     background: #f1f3f4;
 }
 
-.tools-icon, .file-icon {
+.tools-icon {
     width: 20px;
     height: 20px;
     color: currentColor;
@@ -868,6 +836,15 @@ body {
     height: 20px;
 }
 
+.send-btn-circle.stop-mode {
+    background: #ea4335;
+    color: #ffffff;
+}
+
+.send-btn-circle.stop-mode:hover {
+    background: #d33b2c;
+}
+
 /* 自定义滚动条 */
 .chat-messages::-webkit-scrollbar {
     width: 8px;
@@ -932,53 +909,6 @@ body {
 
 .loading {
     animation: pulse 1.5s ease-in-out infinite;
-}
-
-/* 文件上传相关 */
-.upload-status {
-    margin-top: 12px;
-    padding: 10px 16px;
-    border-radius: 8px;
-    font-size: 0.85rem;
-    display: none;
-    text-align: center;
-}
-
-.upload-status.success {
-    background: rgba(76, 175, 80, 0.15);
-    color: #4caf50;
-    border: 1px solid rgba(76, 175, 80, 0.3);
-    display: block;
-}
-
-.upload-status.error {
-    background: rgba(244, 67, 54, 0.15);
-    color: #f44336;
-    border: 1px solid rgba(244, 67, 54, 0.3);
-    display: block;
-}
-
-.upload-status.uploading {
-    background: rgba(25, 118, 210, 0.15);
-    color: #1976d2;
-    border: 1px solid rgba(25, 118, 210, 0.3);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-}
-
-.upload-spinner {
-    width: 16px;
-    height: 16px;
-    border: 2px solid rgba(25, 118, 210, 0.3);
-    border-top-color: #1976d2;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-    to { transform: rotate(360deg); }
 }
 
 /* 智能运维消息样式 */
@@ -1072,6 +1002,27 @@ body {
 .detail-item strong {
     color: #1a73e8;
     font-weight: 600;
+}
+
+.detail-step-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.detail-step-icon {
+    font-size: 14px;
+    flex-shrink: 0;
+}
+
+.detail-step-result {
+    margin-top: 6px;
+    padding: 8px 10px;
+    background: #f8f9fa;
+    border-radius: 6px;
+    font-size: 12px;
+    color: #5f6368;
+    line-height: 1.4;
 }
 
 /* 加载遮罩层样式 */
@@ -1393,6 +1344,110 @@ body {
     margin-bottom: 8px;
 }
 
+/* URL 输入区 */
+.knowledge-url-section {
+    margin-bottom: 24px;
+    padding: 20px;
+    background: #fafafa;
+    border: 1px solid #e8eaed;
+    border-radius: 12px;
+}
+
+.knowledge-url-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.knowledge-url-input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 14px;
+    border: 1px solid #dadce0;
+    border-radius: 8px;
+    font-size: 14px;
+    color: #202124;
+    background: #ffffff;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.knowledge-url-input:focus {
+    border-color: #1a73e8;
+    box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.15);
+}
+
+.knowledge-url-input::placeholder {
+    color: #9aa0a6;
+}
+
+.knowledge-url-title-input {
+    width: 200px;
+    flex-shrink: 0;
+    padding: 10px 14px;
+    border: 1px solid #dadce0;
+    border-radius: 8px;
+    font-size: 14px;
+    color: #202124;
+    background: #ffffff;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.knowledge-url-title-input:focus {
+    border-color: #1a73e8;
+    box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.15);
+}
+
+.knowledge-url-title-input::placeholder {
+    color: #9aa0a6;
+}
+
+.knowledge-url-submit-btn {
+    flex-shrink: 0;
+    padding: 10px 20px;
+    background: #1a73e8;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.2s;
+}
+
+.knowledge-url-submit-btn:hover {
+    background: #1557b0;
+}
+
+.knowledge-url-submit-btn:disabled {
+    background: #9aa0a6;
+    cursor: not-allowed;
+}
+
+/* 重命名按钮 */
+.kf-rename-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    color: #5f6368;
+    transition: all 0.2s;
+    margin-right: 4px;
+}
+
+.kf-rename-btn:hover {
+    background: rgba(26, 115, 232, 0.1);
+    color: #1a73e8;
+}
+
+.kf-rename-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
 /* ========== 代码块复制按钮 ========== */
 .code-copy-btn {
     position: absolute;
@@ -1465,9 +1520,69 @@ pre:hover .code-copy-btn {
 }
 
 /* ========== 响应式设计 ========== */
+/* 侧边栏切换按钮（移动端可见） */
+.sidebar-toggle {
+    display: none;
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 1100;
+    width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    cursor: pointer;
+    color: #5f6368;
+    align-items: center;
+    justify-content: center;
+}
+
 @media (max-width: 768px) {
+    .sidebar-toggle {
+        display: flex;
+    }
+
     .sidebar {
-        width: 240px;
+        position: fixed;
+        top: 0;
+        left: 0;
+        height: 100vh;
+        width: 280px;
+        z-index: 1050;
+        transform: translateX(-100%);
+        transition: transform 0.3s ease;
+        box-shadow: 2px 0 16px rgba(0,0,0,0.15);
+    }
+
+    .sidebar.open {
+        transform: translateX(0);
+    }
+
+    .sidebar-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,0.4);
+        z-index: 1040;
+    }
+
+    .sidebar-overlay.active {
+        display: block;
+    }
+
+    .app-layout {
+        flex-direction: column;
+    }
+
+    .main-content {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .chat-container {
+        padding: 16px 8px 120px 8px;
     }
 
     .message-content {
@@ -1475,8 +1590,9 @@ pre:hover .code-copy-btn {
         font-size: 0.9rem;
     }
 
-    .input-wrapper {
-        flex-wrap: wrap;
+    .ai-ops-top-btn {
+        top: 12px;
+        right: 12px;
     }
 
     .mode-selector-wrapper {
@@ -1498,7 +1614,777 @@ pre:hover .code-copy-btn {
 
     .knowledge-file-list-header,
     .knowledge-file-item {
-        grid-template-columns: 1fr 60px 60px 60px 100px 60px;
+        grid-template-columns: 1fr 50px 50px 50px 80px 70px;
         font-size: 12px;
     }
+
+    .knowledge-url-row {
+        flex-direction: column;
+    }
+
+    .knowledge-url-title-input {
+        width: 100%;
+    }
+
+    .knowledge-url-submit-btn {
+        width: 100%;
+    }
+
+    .skills-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .skills-header-actions {
+        flex-direction: column;
+    }
+
+    .skills-search-bar {
+        min-width: unset;
+        width: 100%;
+    }
+}
+
+@media (max-width: 480px) {
+    .chat-container {
+        padding: 8px 4px 100px 4px;
+    }
+
+    .welcome-greeting p {
+        font-size: 1.2rem;
+    }
+
+    .input-wrapper {
+        padding: 8px;
+    }
+
+    .knowledge-container,
+    .skills-container {
+        padding: 12px;
+    }
+}
+
+/* ========== 技能管理页面 ========== */
+.skills-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 24px;
+    overflow-y: auto;
+    background: #ffffff;
+}
+
+.skills-header {
+    margin-bottom: 20px;
+}
+
+.skills-header h2 {
+    font-size: 20px;
+    font-weight: 600;
+    color: #202124;
+    margin-bottom: 16px;
+}
+
+.skills-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.skills-search-bar {
+    display: flex;
+    align-items: center;
+    background: #f1f3f4;
+    border-radius: 24px;
+    padding: 0 12px;
+    flex: 1;
+    min-width: 200px;
+    max-width: 400px;
+}
+
+.skill-search-input {
+    flex: 1;
+    border: none;
+    background: none;
+    padding: 10px 8px;
+    font-size: 14px;
+    outline: none;
+    color: #202124;
+}
+
+.skill-search-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 6px;
+    color: #5f6368;
+    border-radius: 50%;
+    transition: all 0.2s;
+}
+
+.skill-search-btn:hover {
+    background: #e8eaed;
+    color: #202124;
+}
+
+.skill-category-filter {
+    padding: 10px 12px;
+    border: 1px solid #dadce0;
+    border-radius: 8px;
+    font-size: 13px;
+    color: #5f6368;
+    background: #ffffff;
+    cursor: pointer;
+    outline: none;
+}
+
+.skill-category-filter:focus {
+    border-color: #1a73e8;
+}
+
+.skill-github-search-btn,
+.skill-create-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 24px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: all 0.2s;
+}
+
+.skill-github-search-btn {
+    background: #202124;
+    color: #ffffff;
+}
+
+.skill-github-search-btn:hover {
+    background: #3c4043;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.skill-create-btn {
+    background: #1a73e8;
+    color: #ffffff;
+}
+
+.skill-create-btn:hover {
+    background: #1557b0;
+    box-shadow: 0 2px 8px rgba(26, 115, 232, 0.3);
+}
+
+/* 技能卡片网格 */
+.skills-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+}
+
+.skill-card {
+    background: #ffffff;
+    border: 1px solid #e8eaed;
+    border-radius: 12px;
+    padding: 20px;
+    transition: all 0.2s;
+    cursor: pointer;
+}
+
+.skill-card:hover {
+    border-color: #1a73e8;
+    box-shadow: 0 4px 12px rgba(26, 115, 232, 0.15);
+}
+
+.skill-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.skill-card-name {
+    font-size: 16px;
+    font-weight: 600;
+    color: #202124;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.skill-card-toggle {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    flex-shrink: 0;
+}
+
+.skill-card-toggle input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.skill-toggle-slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: #dadce0;
+    transition: 0.3s;
+    border-radius: 22px;
+}
+
+.skill-toggle-slider:before {
+    position: absolute;
+    content: "";
+    height: 16px;
+    width: 16px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: 0.3s;
+    border-radius: 50%;
+}
+
+.skill-card-toggle input:checked + .skill-toggle-slider {
+    background-color: #1a73e8;
+}
+
+.skill-card-toggle input:checked + .skill-toggle-slider:before {
+    transform: translateX(18px);
+}
+
+.skill-card-description {
+    font-size: 13px;
+    color: #5f6368;
+    line-height: 1.5;
+    margin-bottom: 12px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.skill-card-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.skill-badge {
+    padding: 2px 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.skill-badge-category {
+    background: rgba(26, 115, 232, 0.1);
+    color: #1a73e8;
+}
+
+.skill-badge-source-precipitated {
+    background: rgba(52, 168, 83, 0.1);
+    color: #34a853;
+}
+
+.skill-badge-source-searched {
+    background: rgba(251, 188, 4, 0.1);
+    color: #f9ab00;
+}
+
+.skill-badge-source-manual {
+    background: rgba(95, 99, 104, 0.1);
+    color: #5f6368;
+}
+
+.skill-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 12px;
+    border-top: 1px solid #f1f3f4;
+}
+
+.skill-card-stats {
+    display: flex;
+    gap: 16px;
+    font-size: 12px;
+    color: #9aa0a6;
+}
+
+.skill-card-stat {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.skill-card-actions {
+    display: flex;
+    gap: 4px;
+}
+
+.skill-action-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    color: #5f6368;
+    transition: all 0.2s;
+}
+
+.skill-action-btn:hover {
+    background: #f1f3f4;
+    color: #202124;
+}
+
+.skill-action-btn.delete:hover {
+    background: rgba(234, 67, 53, 0.1);
+    color: #ea4335;
+}
+
+/* 技能空状态 */
+.skills-empty {
+    text-align: center;
+    padding: 80px 20px;
+    color: #9aa0a6;
+}
+
+.skills-empty svg {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 16px;
+    opacity: 0.5;
+}
+
+.skills-empty p {
+    font-size: 16px;
+    margin-bottom: 8px;
+}
+
+/* ========== 技能弹窗通用样式 ========== */
+.github-search-modal,
+.skill-create-modal,
+.skill-detail-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(4px);
+    z-index: 10000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.github-search-content,
+.skill-create-content,
+.skill-detail-content {
+    background: #ffffff;
+    border-radius: 16px;
+    width: 90%;
+    max-width: 640px;
+    max-height: 80vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+    animation: fadeInScale 0.2s ease;
+}
+
+.github-search-header,
+.skill-create-header,
+.skill-detail-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 24px;
+    border-bottom: 1px solid #e8eaed;
+}
+
+.github-search-header h3,
+.skill-create-header h3,
+.skill-detail-header h3 {
+    font-size: 18px;
+    font-weight: 600;
+    color: #202124;
+}
+
+.github-search-close,
+.skill-create-close,
+.skill-detail-close {
+    background: none;
+    border: none;
+    font-size: 24px;
+    cursor: pointer;
+    color: #5f6368;
+    padding: 4px 8px;
+    border-radius: 4px;
+    transition: all 0.2s;
+}
+
+.github-search-close:hover,
+.skill-create-close:hover,
+.skill-detail-close:hover {
+    background: #f1f3f4;
+    color: #202124;
+}
+
+/* GitHub 搜索弹窗 */
+.github-search-input-row {
+    display: flex;
+    gap: 12px;
+    padding: 16px 24px;
+    border-bottom: 1px solid #e8eaed;
+}
+
+.github-search-input-row input {
+    flex: 1;
+    padding: 10px 14px;
+    border: 1px solid #dadce0;
+    border-radius: 8px;
+    font-size: 14px;
+    outline: none;
+}
+
+.github-search-input-row input:focus {
+    border-color: #1a73e8;
+}
+
+.github-search-input-row button {
+    padding: 10px 20px;
+    background: #1a73e8;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    transition: background 0.2s;
+}
+
+.github-search-input-row button:hover {
+    background: #1557b0;
+}
+
+.github-search-results {
+    padding: 16px 24px;
+}
+
+.github-repo-item {
+    padding: 16px;
+    border: 1px solid #e8eaed;
+    border-radius: 12px;
+    margin-bottom: 12px;
+    transition: all 0.2s;
+}
+
+.github-repo-item:hover {
+    border-color: #1a73e8;
+    box-shadow: 0 2px 8px rgba(26, 115, 232, 0.1);
+}
+
+.github-repo-name {
+    font-size: 16px;
+    font-weight: 600;
+    color: #1a73e8;
+    margin-bottom: 4px;
+}
+
+.github-repo-name a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.github-repo-name a:hover {
+    text-decoration: underline;
+}
+
+.github-repo-desc {
+    font-size: 13px;
+    color: #5f6368;
+    margin-bottom: 8px;
+    line-height: 1.5;
+}
+
+.github-repo-meta {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 12px;
+    color: #9aa0a6;
+}
+
+.github-repo-stars {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.github-repo-install-btn {
+    margin-top: 10px;
+    padding: 6px 16px;
+    background: #34a853;
+    color: #ffffff;
+    border: none;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background 0.2s;
+}
+
+.github-repo-install-btn:hover {
+    background: #2d8f47;
+}
+
+/* 手动创建弹窗表单 */
+.skill-create-form {
+    padding: 20px 24px;
+}
+
+.skill-create-form label {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    color: #5f6368;
+    margin-bottom: 6px;
+    margin-top: 14px;
+}
+
+.skill-create-form label:first-child {
+    margin-top: 0;
+}
+
+.skill-create-form .required {
+    color: #ea4335;
+}
+
+.skill-create-form input,
+.skill-create-form textarea,
+.skill-create-form select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #dadce0;
+    border-radius: 8px;
+    font-size: 14px;
+    outline: none;
+    font-family: inherit;
+    transition: border-color 0.2s;
+}
+
+.skill-create-form input:focus,
+.skill-create-form textarea:focus,
+.skill-create-form select:focus {
+    border-color: #1a73e8;
+}
+
+.skill-form-submit {
+    margin-top: 20px;
+    width: 100%;
+    padding: 12px;
+    background: #1a73e8;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 500;
+    transition: background 0.2s;
+}
+
+.skill-form-submit:hover {
+    background: #1557b0;
+}
+
+/* 技能详情弹窗 */
+.skill-detail-body {
+    padding: 20px 24px;
+}
+
+.skill-detail-section {
+    margin-bottom: 16px;
+}
+
+.skill-detail-section h4 {
+    font-size: 13px;
+    font-weight: 600;
+    color: #5f6368;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+}
+
+.skill-detail-section p {
+    font-size: 14px;
+    color: #202124;
+    line-height: 1.6;
+}
+
+.skill-detail-section pre {
+    background: #f8f9fa;
+    padding: 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    overflow-x: auto;
+    border: 1px solid #e8eaed;
+}
+
+.skill-detail-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.skill-detail-tag {
+    padding: 2px 10px;
+    background: #f1f3f4;
+    border-radius: 12px;
+    font-size: 12px;
+    color: #5f6368;
+}
+
+.skill-precipitate-btn {
+    margin-top: 8px;
+    padding: 8px 16px;
+    background: #34a853;
+    color: #ffffff;
+    border: none;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: background 0.2s;
+}
+
+.skill-precipitate-btn:hover {
+    background: #2d8f47;
+}
+
+.skill-precipitate-container {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #e8eaed;
+    text-align: right;
+}
+
+.skill-precipitate-container .skill-precipitate-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* ========== 工具调用指示器 ========== */
+.tool-calls-container {
+    margin-bottom: 8px;
+    padding: 8px 12px;
+    background: #f8f9fa;
+    border-radius: 8px;
+    border: 1px solid #e8eaed;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.tool-call-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    background: #e8f0fe;
+    border-radius: 12px;
+    font-size: 12px;
+    color: #1a73e8;
+    transition: all 0.3s;
+}
+
+.tool-call-indicator.done {
+    background: #e6f4ea;
+    color: #34a853;
+}
+
+.tool-call-icon {
+    font-size: 14px;
+}
+
+.tool-call-name {
+    font-weight: 500;
+}
+
+.tool-call-status {
+    color: #80868b;
+    font-size: 11px;
+}
+
+/* ── 自定义确认弹窗 ─────────────────────────────────── */
+.confirm-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10001;
+    animation: fadeIn 0.2s ease;
+}
+.confirm-modal-content {
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px;
+    max-width: 400px;
+    width: 90%;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+}
+.confirm-modal-message {
+    font-size: 15px;
+    color: #202124;
+    margin: 0 0 20px 0;
+    line-height: 1.5;
+}
+.confirm-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+}
+.confirm-modal-btn {
+    padding: 8px 20px;
+    border-radius: 8px;
+    border: none;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+.confirm-modal-cancel {
+    background: #f1f3f4;
+    color: #5f6368;
+}
+.confirm-modal-cancel:hover {
+    background: #e8eaed;
+}
+.confirm-modal-ok {
+    background: #1a73e8;
+    color: #fff;
+}
+.confirm-modal-ok:hover {
+    background: #1557b0;
+}
+.confirm-modal-ok.danger {
+    background: #ea4335;
+}
+.confirm-modal-ok.danger:hover {
+    background: #c5221f;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
 }

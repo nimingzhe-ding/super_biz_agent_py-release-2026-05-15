@@ -1,14 +1,17 @@
 """Knowledge base management API routes."""
 
 from pathlib import Path
+from typing import Optional
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from loguru import logger
+from pydantic import BaseModel, Field
 
 from app.config import config
 from app.services.vector_index_service import vector_index_service
 from app.services.vector_store_manager import vector_store_manager
+from app.services.web_extraction_service import extract_text_from_url
 
 router = APIRouter()
 
@@ -214,4 +217,78 @@ async def upload_and_index(file: UploadFile = File(...)):
         raise
     except Exception as e:
         logger.error(f"Knowledge upload failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class UrlIngestRequest(BaseModel):
+    url: str = Field(..., description="Web page URL to fetch and index")
+    title: Optional[str] = Field(None, description="Optional custom display name")
+
+
+class RenameSourceRequest(BaseModel):
+    old_source: str = Field(..., description="Current source identifier")
+    new_name: str = Field(..., description="New display name")
+
+
+@router.post("/knowledge/url")
+async def ingest_url(request: UrlIngestRequest):
+    """Fetch a web page and index its content into the knowledge base."""
+    try:
+        text_content, page_title = extract_text_from_url(request.url)
+
+        if not text_content.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="网页内容为空，无法索引。可能是动态页面或需要登录。",
+            )
+
+        source_name = request.title or page_title or request.url
+        chunk_count = vector_index_service.index_text(request.url, text_content, source_name)
+
+        return {
+            "code": 200,
+            "message": "success",
+            "data": {
+                "url": request.url,
+                "title": source_name,
+                "chunk_count": chunk_count,
+            },
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"URL ingest failed: {e}")
+        error_msg = str(e)
+        if "timed out" in error_msg.lower() or "timeout" in error_msg.lower():
+            raise HTTPException(status_code=408, detail=f"网页请求超时: {error_msg}")
+        raise HTTPException(status_code=500, detail=f"网页抓取失败: {error_msg}")
+
+
+@router.put("/knowledge/rename")
+async def rename_source(request: RenameSourceRequest):
+    """Rename a knowledge source's display name."""
+    try:
+        count = vector_store_manager.rename_source(request.old_source, request.new_name)
+
+        if count == 0:
+            raise HTTPException(
+                status_code=404,
+                detail=f"未找到知识源: {request.old_source}",
+            )
+
+        return {
+            "code": 200,
+            "message": "success",
+            "data": {
+                "old_source": request.old_source,
+                "new_name": request.new_name,
+                "updated_entries": count,
+            },
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Rename source failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))

@@ -133,20 +133,52 @@ class VectorIndexService:
             logger.info(f"Extracted file {path}, chars={len(content)}")
 
             normalized_path = path.as_posix()
-            vector_store_manager.delete_by_source(normalized_path)
-
-            documents = document_splitter_service.split_document(content, normalized_path)
-            logger.info(f"Split file {file_path} into {len(documents)} chunks")
-
-            if documents:
-                vector_store_manager.add_documents(documents)
-                logger.info(f"Indexed file {file_path}, chunks={len(documents)}")
-            else:
-                logger.warning(f"File is empty or produced no chunks: {file_path}")
+            file_name = path.name
+            return self.index_text(normalized_path, content, file_name)
 
         except Exception as e:
             logger.error(f"Indexing file failed: {file_path}, error={e}")
             raise RuntimeError(f"Indexing file failed: {e}") from e
+
+    def index_text(self, source_id: str, content: str, source_name: str = "") -> int:
+        """Index raw text content into the vector store.
+
+        This is the core indexing function shared by file indexing and
+        URL/web content indexing.
+
+        Args:
+            source_id: Unique identifier used as the ``_source`` metadata
+                (e.g. a file path or URL).
+            content: The full text content to index.
+            source_name: Human-readable name shown as ``_file_name`` in the
+                knowledge file list (e.g. file name or page title).
+
+        Returns:
+            int: Number of vector chunks created.
+        """
+        if not content.strip():
+            logger.warning(f"Empty content for source_id={source_id}, skipping")
+            return 0
+
+        # Remove any old vectors for this source (idempotent re-index)
+        vector_store_manager.delete_by_source(source_id)
+
+        documents = document_splitter_service.split_document(content, source_id)
+
+        # Override metadata with the provided display name
+        name = source_name or source_id
+        for doc in documents:
+            doc.metadata["_file_name"] = name
+
+        logger.info(f"Split source {source_id!r} into {len(documents)} chunks")
+
+        if documents:
+            vector_store_manager.add_documents(documents)
+            logger.info(f"Indexed source {source_id!r}, chunks={len(documents)}")
+        else:
+            logger.warning(f"Source produced no chunks: {source_id!r}")
+
+        return len(documents)
 
 
 vector_index_service = VectorIndexService()

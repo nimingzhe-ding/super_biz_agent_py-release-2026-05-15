@@ -138,13 +138,17 @@ class AIOpsService:
             if final_state and final_state.values:
                 final_response = final_state.values.get("response", "")
 
-            # 发送完成事件
-            yield {
+            # 发送完成事件（包含技能沉淀提示信息）
+            complete_event = {
                 "type": "complete",
                 "stage": "complete",
                 "message": "任务执行完成",
-                "response": final_response
+                "response": final_response,
             }
+            if final_response and len(final_response) > 100:
+                complete_event["skill_eligible"] = True
+                complete_event["session_id"] = session_id
+            yield complete_event
 
             logger.info(f"[会话 {session_id}] 任务执行完成")
 
@@ -248,7 +252,7 @@ class AIOpsService:
         async for event in self.execute(aiops_task, session_id):
             # 转换事件格式以兼容旧的 API
             if event.get("type") == "complete":
-                # 将 response 包装为 diagnosis 格式
+                # 将 response 包装为 diagnosis 格式，保留 skill_eligible 标志
                 yield {
                     "type": "complete",
                     "stage": "diagnosis_complete",
@@ -256,7 +260,9 @@ class AIOpsService:
                     "diagnosis": {
                         "status": "completed",
                         "report": event.get("response", "")
-                    }
+                    },
+                    "skill_eligible": event.get("skill_eligible", False),
+                    "session_id": session_id,
                 }
             else:
                 yield event

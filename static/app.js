@@ -1,14 +1,47 @@
 // SuperBizAgent 前端应用
+
+// ── 自定义错误类型 ──────────────────────────────────────────
+class AIOpsError extends Error {
+    constructor(message) {
+        super(message);
+        this.name = 'AIOpsError';
+    }
+}
+
+// ── 常量配置 ────────────────────────────────────────────────
+const CONFIG = {
+    API_BASE_URL: (() => {
+        const loc = window.location;
+        return `${loc.protocol}//${loc.hostname}:9900/api`;
+    })(),
+    MAX_CHAT_HISTORIES: 50,
+    MAX_MESSAGE_LENGTH: 10000,
+    MAX_TITLE_LENGTH: 30,
+    MAX_FILE_SIZE: 50 * 1024 * 1024,
+    ALLOWED_EXTENSIONS: ['txt', 'md', 'markdown', 'pdf', 'docx', 'png', 'jpg', 'jpeg', 'bmp', 'gif'],
+    NOTIFICATION_DURATION: 3000,
+    COPY_BUTTON_RESTORE: 2000,
+    MODE_NAMES: { quick: '快速', stream: '流式' },
+    DEBUG: false,  // 设置为 true 开启调试日志，生产环境应为 false
+};
+
+// 调试日志辅助
+const debugLog = (...args) => { if (CONFIG.DEBUG) console.log(...args); };
+
 class SuperBizAgentApp {
     constructor() {
-        this.apiBaseUrl = 'http://localhost:9900/api';
-        this.currentMode = 'quick'; // 'quick' 或 'stream'
+        this.apiBaseUrl = CONFIG.API_BASE_URL;
+        this.currentMode = 'quick';
         this.sessionId = this.generateSessionId();
         this.isStreaming = false;
-        this.currentChatHistory = []; // 当前对话的消息历史
-        this.chatHistories = this.loadChatHistories(); // 所有历史对话
-        this.isCurrentChatFromHistory = false; // 标记当前对话是否是从历史记录加载的
-        this.currentPage = 'chat'; // 'chat' 或 'knowledge'
+        this.abortController = null;
+        this.currentChatHistory = [];
+        this.chatHistories = this.loadChatHistories();
+        this.isCurrentChatFromHistory = false;
+        this.currentPage = 'chat';
+
+        // 全局引用，供 inline onclick 使用
+        window._app = this;
 
         this.initializeElements();
         this.bindEvents();
@@ -48,7 +81,7 @@ class SuperBizAgentApp {
                             }
                         });
                     }
-                    console.log('Markdown 渲染库初始化成功');
+                    debugLog('Markdown 渲染库初始化成功');
                 } catch (e) {
                     console.error('Markdown 配置失败:', e);
                 }
@@ -110,6 +143,7 @@ class SuperBizAgentApp {
         // 导航 Tab
         this.navTabChat = document.getElementById('navTabChat');
         this.navTabKnowledge = document.getElementById('navTabKnowledge');
+        this.navTabSkills = document.getElementById('navTabSkills');
 
         // 输入区域元素
         this.messageInput = document.getElementById('messageInput');
@@ -138,6 +172,32 @@ class SuperBizAgentApp {
         this.knowledgeUploadProgress = document.getElementById('knowledgeUploadProgress');
         this.knowledgeProgressFill = document.getElementById('knowledgeProgressFill');
         this.knowledgeProgressText = document.getElementById('knowledgeProgressText');
+        this.knowledgeUrlInput = document.getElementById('knowledgeUrlInput');
+        this.knowledgeUrlTitle = document.getElementById('knowledgeUrlTitle');
+        this.knowledgeUrlSubmit = document.getElementById('knowledgeUrlSubmit');
+
+        // 技能管理页面元素
+        this.skillsContainer = document.getElementById('skillsContainer');
+        this.skillsGrid = document.getElementById('skillsGrid');
+        this.skillSearchInput = document.getElementById('skillSearchInput');
+        this.skillSearchBtn = document.getElementById('skillSearchBtn');
+        this.skillCategoryFilter = document.getElementById('skillCategoryFilter');
+        this.skillGithubSearchBtn = document.getElementById('skillGithubSearchBtn');
+        this.skillCreateBtn = document.getElementById('skillCreateBtn');
+        this.githubSearchModal = document.getElementById('githubSearchModal');
+        this.githubSearchInput = document.getElementById('githubSearchInput');
+        this.githubSearchSubmit = document.getElementById('githubSearchSubmit');
+        this.githubSearchResults = document.getElementById('githubSearchResults');
+        this.githubSearchClose = document.getElementById('githubSearchClose');
+        this.skillCreateModal = document.getElementById('skillCreateModal');
+        this.skillCreateClose = document.getElementById('skillCreateClose');
+        this.skillFormSubmit = document.getElementById('skillFormSubmit');
+        this.skillDetailModal = document.getElementById('skillDetailModal');
+        this.skillDetailClose = document.getElementById('skillDetailClose');
+
+        // 移动端侧边栏
+        this.sidebarToggle = document.getElementById('sidebarToggle');
+        this.sidebarOverlay = document.getElementById('sidebarOverlay');
 
         // 初始化时检查是否需要居中
         this.checkAndSetCentered();
@@ -161,6 +221,9 @@ class SuperBizAgentApp {
         }
         if (this.navTabKnowledge) {
             this.navTabKnowledge.addEventListener('click', () => this.switchPage('knowledge'));
+        }
+        if (this.navTabSkills) {
+            this.navTabSkills.addEventListener('click', () => this.switchPage('skills'));
         }
 
         // 模式选择下拉菜单
@@ -191,7 +254,13 @@ class SuperBizAgentApp {
 
         // 发送消息
         if (this.sendButton) {
-            this.sendButton.addEventListener('click', () => this.sendMessage());
+            this.sendButton.addEventListener('click', () => {
+                if (this.isStreaming) {
+                    this.stopStreaming();
+                } else {
+                    this.sendMessage();
+                }
+            });
         }
 
         if (this.messageInput) {
@@ -260,6 +329,78 @@ class SuperBizAgentApp {
                 if (e.dataTransfer.files.length > 0) {
                     this.uploadKnowledgeFile(e.dataTransfer.files[0]);
                 }
+            });
+        }
+        if (this.knowledgeUrlSubmit) {
+            this.knowledgeUrlSubmit.addEventListener('click', () => this.submitKnowledgeUrl());
+        }
+        if (this.knowledgeUrlInput) {
+            this.knowledgeUrlInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') this.submitKnowledgeUrl();
+            });
+        }
+
+        // 移动端侧边栏
+        if (this.sidebarToggle && this.sidebar) {
+            this.sidebarToggle.addEventListener('click', () => this.toggleSidebar());
+        }
+        if (this.sidebarOverlay) {
+            this.sidebarOverlay.addEventListener('click', () => this.closeSidebar());
+        }
+
+        // 技能管理事件
+        if (this.skillSearchBtn) {
+            this.skillSearchBtn.addEventListener('click', () => this.searchSkills());
+        }
+        if (this.skillSearchInput) {
+            this.skillSearchInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') this.searchSkills();
+            });
+        }
+        if (this.skillCategoryFilter) {
+            this.skillCategoryFilter.addEventListener('change', () => this.loadSkills());
+        }
+        if (this.skillGithubSearchBtn) {
+            this.skillGithubSearchBtn.addEventListener('click', () => this.openGithubSearchModal());
+        }
+        if (this.githubSearchClose) {
+            this.githubSearchClose.addEventListener('click', () => this.closeGithubSearchModal());
+        }
+        if (this.githubSearchSubmit) {
+            this.githubSearchSubmit.addEventListener('click', () => this.searchGithubSkills());
+        }
+        if (this.githubSearchInput) {
+            this.githubSearchInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') this.searchGithubSkills();
+            });
+        }
+        if (this.skillCreateBtn) {
+            this.skillCreateBtn.addEventListener('click', () => this.openCreateSkillModal());
+        }
+        if (this.skillCreateClose) {
+            this.skillCreateClose.addEventListener('click', () => this.closeCreateSkillModal());
+        }
+        if (this.skillFormSubmit) {
+            this.skillFormSubmit.addEventListener('click', () => this.createSkill());
+        }
+        if (this.skillDetailClose) {
+            this.skillDetailClose.addEventListener('click', () => this.closeSkillDetailModal());
+        }
+
+        // Click outside modal content to close
+        if (this.githubSearchModal) {
+            this.githubSearchModal.addEventListener('click', (e) => {
+                if (e.target === this.githubSearchModal) this.closeGithubSearchModal();
+            });
+        }
+        if (this.skillCreateModal) {
+            this.skillCreateModal.addEventListener('click', (e) => {
+                if (e.target === this.skillCreateModal) this.closeCreateSkillModal();
+            });
+        }
+        if (this.skillDetailModal) {
+            this.skillDetailModal.addEventListener('click', (e) => {
+                if (e.target === this.skillDetailModal) this.closeSkillDetailModal();
             });
         }
     }
@@ -358,7 +499,7 @@ class SuperBizAgentApp {
         // 获取对话标题（使用第一条用户消息的前30个字符）
         const firstUserMessage = this.currentChatHistory.find(msg => msg.type === 'user');
         const title = firstUserMessage ? 
-            (firstUserMessage.content.substring(0, 30) + (firstUserMessage.content.length > 30 ? '...' : '')) : 
+            (firstUserMessage.content.substring(0, CONFIG.MAX_TITLE_LENGTH) + (firstUserMessage.content.length > CONFIG.MAX_TITLE_LENGTH ? '...' : '')) :
             '新对话';
         
         const chatHistory = {
@@ -373,8 +514,8 @@ class SuperBizAgentApp {
         this.chatHistories.unshift(chatHistory);
         
         // 限制历史记录数量（最多保存50条）
-        if (this.chatHistories.length > 50) {
-            this.chatHistories = this.chatHistories.slice(0, 50);
+        if (this.chatHistories.length > CONFIG.MAX_CHAT_HISTORIES) {
+            this.chatHistories = this.chatHistories.slice(0, CONFIG.MAX_CHAT_HISTORIES);
         }
         
         // 保存到localStorage
@@ -409,7 +550,7 @@ class SuperBizAgentApp {
         // 如果标题需要更新（第一条消息改变了）
         const firstUserMessage = this.currentChatHistory.find(msg => msg.type === 'user');
         if (firstUserMessage) {
-            const newTitle = firstUserMessage.content.substring(0, 30) + (firstUserMessage.content.length > 30 ? '...' : '');
+            const newTitle = firstUserMessage.content.substring(0, CONFIG.MAX_TITLE_LENGTH) + (firstUserMessage.content.length > CONFIG.MAX_TITLE_LENGTH ? '...' : '');
             if (history.title !== newTitle) {
                 history.title = newTitle;
             }
@@ -431,18 +572,62 @@ class SuperBizAgentApp {
     loadChatHistories() {
         try {
             const stored = localStorage.getItem('chatHistories');
-            return stored ? JSON.parse(stored) : [];
+            if (!stored) return [];
+            return JSON.parse(stored);
         } catch (e) {
             console.error('加载历史对话失败:', e);
+            // 尝试清除损坏的数据
+            try { localStorage.removeItem('chatHistories'); } catch (_) { /* ignore */ }
             return [];
         }
     }
-    
-    // 保存历史对话列表到localStorage
+
+    // 保存历史对话列表到localStorage（带容量保护）
     saveChatHistories() {
+        // 截断长消息以节省空间
+        const truncated = this.chatHistories.map(h => ({
+            ...h,
+            messages: h.messages.map(m => ({
+                ...m,
+                content: typeof m.content === 'string' && m.content.length > CONFIG.MAX_MESSAGE_LENGTH
+                    ? m.content.substring(0, CONFIG.MAX_MESSAGE_LENGTH) + '...'
+                    : m.content
+            }))
+        }));
+
         try {
-            localStorage.setItem('chatHistories', JSON.stringify(this.chatHistories));
+            const data = JSON.stringify(truncated);
+            // 估算大小，超过 4MB 时减少历史数量
+            if (data.length > 4 * 1024 * 1024) {
+                const reduced = truncated.slice(0, Math.floor(truncated.length / 2));
+                localStorage.setItem('chatHistories', JSON.stringify(reduced));
+                this.chatHistories = reduced;
+                this.showNotification('对话历史已清理以释放存储空间', 'info');
+                return;
+            }
+            localStorage.setItem('chatHistories', data);
         } catch (e) {
+            // QuotaExceededError: 逐步减少历史直到能存入
+            if (e.name === 'QuotaExceededError' || e.code === 22) {
+                let saved = false;
+                for (let keep = truncated.length; keep > 0; keep--) {
+                    try {
+                        localStorage.setItem('chatHistories', JSON.stringify(truncated.slice(0, keep)));
+                        this.chatHistories = truncated.slice(0, keep);
+                        this.showNotification('存储空间不足，已移除部分旧对话', 'warning');
+                        saved = true;
+                        break;
+                    } catch (_) {
+                        continue;
+                    }
+                }
+                if (!saved) {
+                    try { localStorage.removeItem('chatHistories'); } catch (_) { /* ignore */ }
+                    this.chatHistories = [];
+                    console.error('localStorage 已满，所有对话历史已清除');
+                }
+                return;
+            }
             console.error('保存历史对话失败:', e);
         }
     }
@@ -650,24 +835,14 @@ class SuperBizAgentApp {
         
         this.currentMode = mode;
         this.updateUI();
-        
-        const modeNames = {
-            'quick': '快速',
-            'stream': '流式'
-        };
-        
-        this.showNotification(`已切换到${modeNames[mode]}模式`, 'info');
+        this.showNotification(`已切换到${CONFIG.MODE_NAMES[mode]}模式`, 'info');
     }
 
     // 更新UI
     updateUI() {
         // 更新模式选择器显示
         if (this.currentModeText) {
-            const modeNames = {
-                'quick': '快速',
-                'stream': '流式'
-            };
-            this.currentModeText.textContent = modeNames[this.currentMode] || '快速';
+            this.currentModeText.textContent = CONFIG.MODE_NAMES[this.currentMode] || '快速';
         }
         
         // 更新下拉菜单选中状态
@@ -681,15 +856,25 @@ class SuperBizAgentApp {
             }
         });
         
-        // 更新发送按钮状态
+        // 更新发送按钮状态（流式中变为停止按钮）
         if (this.sendButton) {
-            this.sendButton.disabled = this.isStreaming;
+            if (this.isStreaming) {
+                this.sendButton.classList.add('stop-mode');
+                this.sendButton.title = '停止生成';
+            } else {
+                this.sendButton.classList.remove('stop-mode');
+                this.sendButton.title = '发送';
+            }
         }
-        
+
         // 更新输入框状态
         if (this.messageInput) {
             this.messageInput.disabled = this.isStreaming;
-            this.messageInput.placeholder = '问问智能OnCall助手';
+            if (this.isStreaming) {
+                this.messageInput.placeholder = 'AI 正在回复中...';
+            } else {
+                this.messageInput.placeholder = '问问智能OnCall助手';
+            }
         }
     }
 
@@ -811,6 +996,7 @@ class SuperBizAgentApp {
     // 发送流式消息
     async sendStreamMessage(message) {
         try {
+            this.abortController = new AbortController();
             const response = await fetch(`${this.apiBaseUrl}/chat_stream`, {
                 method: 'POST',
                 headers: {
@@ -819,7 +1005,8 @@ class SuperBizAgentApp {
                 body: JSON.stringify({
                     Id: this.sessionId,
                     Question: message
-                })
+                }),
+                signal: this.abortController.signal,
             });
 
             if (!response.ok) {
@@ -858,22 +1045,22 @@ class SuperBizAgentApp {
                     for (const line of lines) {
                         if (line.trim() === '') continue;
                         
-                        console.log('[SSE调试] 收到行:', line);
+                        debugLog('[SSE] 收到行:', line);
                         
                         // 解析SSE格式
                         if (line.startsWith('id:')) {
-                            console.log('[SSE调试] 解析到ID');
+                            debugLog('[SSE] 解析到ID');
                             continue;
                         } else if (line.startsWith('event:')) {
                             // 兼容 "event:message" 和 "event: message" 两种格式
                             currentEvent = line.substring(6).trim();
-                            console.log('[SSE调试] 解析到事件类型:', currentEvent);
+                            debugLog('[SSE] 解析到事件类型:', currentEvent);
                             // 注意：后端统一使用 "message" 事件名，真正的类型在 data 的 JSON 中
                             continue;
                         } else if (line.startsWith('data:')) {
                             // 兼容 "data:xxx" 和 "data: xxx" 两种格式
                             const rawData = line.substring(5).trim();
-                            console.log('[SSE调试] 解析到数据, currentEvent:', currentEvent, ', rawData:', rawData);
+                            debugLog('[SSE] 解析到数据, currentEvent:', currentEvent, ', rawData:', rawData);
                             
                             // 兼容旧格式 [DONE] 标记
                             if (rawData === '[DONE]') {
@@ -886,21 +1073,30 @@ class SuperBizAgentApp {
                             try {
                                 // 尝试解析为 SseMessage 格式的 JSON
                                 const sseMessage = JSON.parse(rawData);
-                                console.log('[SSE调试] 解析JSON成功:', sseMessage);
+                                debugLog('[SSE] 解析JSON成功:', sseMessage);
                                 
                                 if (sseMessage && typeof sseMessage.type === 'string') {
                                     if (sseMessage.type === 'content') {
                                         const content = sseMessage.data || '';
                                         fullResponse += content;
-                                        console.log('[SSE调试] 添加内容:', content);
 
                                         // 实时渲染 Markdown
                                         if (assistantMessageElement) {
                                             const messageContent = assistantMessageElement.querySelector('.message-content');
                                             messageContent.innerHTML = this.renderMarkdown(fullResponse);
-                                            // 高亮代码块
+                                            // 重新附加工具调用指示器
+                                            this.attachToolCallIndicators(assistantMessageElement);
                                             this.highlightCodeBlocks(messageContent);
                                             this.scrollToBottom();
+                                        }
+                                    } else if (sseMessage.type === 'tool_call') {
+                                        const tcData = sseMessage.data || {};
+                                        if (assistantMessageElement) {
+                                            if (tcData.status === 'start') {
+                                                this.showToolCallIndicator(assistantMessageElement, tcData.tool, 'running');
+                                            } else if (tcData.status === 'end') {
+                                                this.showToolCallIndicator(assistantMessageElement, tcData.tool, 'done');
+                                            }
                                         }
                                     } else if (sseMessage.type === 'sources') {
                                         // 收集 RAG 引用来源
@@ -908,7 +1104,7 @@ class SuperBizAgentApp {
                                             ragSources = [...new Set([...ragSources, ...sseMessage.data])];
                                         }
                                     } else if (sseMessage.type === 'done') {
-                                        console.log('[SSE调试] 收到done标记，流结束');
+                                        debugLog('[SSE] 收到done标记，流结束');
                                         // Extract sources from done data if present
                                         if (sseMessage.data && sseMessage.data.sources) {
                                             ragSources = [...new Set([...ragSources, ...sseMessage.data.sources])];
@@ -925,7 +1121,7 @@ class SuperBizAgentApp {
                                     }
                                 } else {
                                     // 不是标准 SseMessage 格式，尝试兼容处理
-                                    console.log('[SSE调试] 非标准格式，尝试兼容处理');
+                                    debugLog('[SSE] 非标准格式，尝试兼容处理');
                                     fullResponse += rawData;
                                     if (assistantMessageElement) {
                                         const messageContent = assistantMessageElement.querySelector('.message-content');
@@ -936,7 +1132,7 @@ class SuperBizAgentApp {
                                 }
                             } catch (e) {
                                 // JSON 解析失败，尝试兼容旧格式
-                                console.log('[SSE调试] JSON解析失败，使用兼容模式:', e.message);
+                                debugLog('[SSE] JSON解析失败，使用兼容模式:', e.message);
                                 if (rawData === '') {
                                     fullResponse += '\n';
                                 } else {
@@ -957,7 +1153,28 @@ class SuperBizAgentApp {
                 reader.releaseLock();
             }
         } catch (error) {
-            throw error;
+            if (error.name === 'AbortError') {
+                // User-initiated stop, keep partial content
+                if (assistantMessageElement) {
+                    assistantMessageElement.classList.remove('streaming');
+                    const messageContent = assistantMessageElement.querySelector('.message-content');
+                    if (messageContent) {
+                        messageContent.innerHTML = this.renderMarkdown(fullResponse || '已停止生成');
+                        this.highlightCodeBlocks(messageContent);
+                    }
+                }
+                // Save partial response to chat history
+                if (fullResponse) {
+                    this.currentChatHistory.push({
+                        type: 'assistant',
+                        content: fullResponse,
+                        timestamp: new Date().toISOString()
+                    });
+                    this.updateCurrentChatHistory();
+                }
+            } else {
+                throw error;
+            }
         }
     }
 
@@ -1114,6 +1331,15 @@ class SuperBizAgentApp {
         }
     }
 
+    stopStreaming() {
+        if (this.abortController) {
+            this.abortController.abort();
+            this.abortController = null;
+        }
+        this.isStreaming = false;
+        this.updateUI();
+    }
+
     // 处理流式传输完成
     handleStreamComplete(assistantMessageElement, fullResponse, sources = []) {
         if (assistantMessageElement) {
@@ -1154,6 +1380,38 @@ class SuperBizAgentApp {
         }
     }
 
+    // 自定义确认弹窗（替代原生 confirm）
+    showConfirm(message, danger = false) {
+        return new Promise((resolve) => {
+            const modal = document.getElementById('confirmModal');
+            const messageEl = document.getElementById('confirmModalMessage');
+            const okBtn = document.getElementById('confirmModalOK');
+            const cancelBtn = document.getElementById('confirmModalCancel');
+            if (!modal || !messageEl || !okBtn || !cancelBtn) {
+                resolve(confirm(message)); // fallback to native
+                return;
+            }
+            messageEl.textContent = message;
+            if (danger) {
+                okBtn.classList.add('danger');
+            } else {
+                okBtn.classList.remove('danger');
+            }
+            modal.style.display = 'flex';
+
+            const cleanup = () => {
+                modal.style.display = 'none';
+                okBtn.removeEventListener('click', onOk);
+                cancelBtn.removeEventListener('click', onCancel);
+            };
+            const onOk = () => { cleanup(); resolve(true); };
+            const onCancel = () => { cleanup(); resolve(false); };
+
+            okBtn.addEventListener('click', onOk);
+            cancelBtn.addEventListener('click', onCancel);
+        });
+    }
+
     // 显示通知
     showNotification(message, type = 'info') {
         // 创建通知元素
@@ -1185,7 +1443,7 @@ class SuperBizAgentApp {
         // 添加到页面
         document.body.appendChild(notification);
 
-        // 3秒后自动移除
+        // 自动移除
         setTimeout(() => {
             notification.style.animation = 'slideOut 0.3s ease';
             setTimeout(() => {
@@ -1193,7 +1451,7 @@ class SuperBizAgentApp {
                     notification.parentNode.removeChild(notification);
                 }
             }, 300);
-        }, 3000);
+        }, CONFIG.NOTIFICATION_DURATION);
     }
 
     // 处理文件选择
@@ -1213,8 +1471,7 @@ class SuperBizAgentApp {
     // 验证文件类型
     validateFileType(file) {
         const fileName = file.name.toLowerCase();
-        const allowedExtensions = ['.txt', '.md', '.markdown', '.pdf', '.docx', '.png', '.jpg', '.jpeg', '.bmp', '.gif'];
-        return allowedExtensions.some(ext => fileName.endsWith(ext));
+        return CONFIG.ALLOWED_EXTENSIONS.some(ext => fileName.endsWith('.' + ext));
     }
 
     // 上传文件到知识库
@@ -1225,9 +1482,8 @@ class SuperBizAgentApp {
             return;
         }
 
-        // 验证文件大小（限制为50MB）
-        const maxSize = 50 * 1024 * 1024;
-        if (file.size > maxSize) {
+        // 验证文件大小
+        if (file.size > CONFIG.MAX_FILE_SIZE) {
             this.showNotification('文件大小不能超过50MB', 'error');
             return;
         }
@@ -1282,6 +1538,7 @@ class SuperBizAgentApp {
 
     // 发送智能运维请求（SSE 流式模式）
     async sendAIOpsRequest(loadingMessageElement) {
+        this.abortController = new AbortController();
         try {
             const response = await fetch(`${this.apiBaseUrl}/aiops`, {
                 method: 'POST',
@@ -1290,7 +1547,8 @@ class SuperBizAgentApp {
                 },
                 body: JSON.stringify({
                     session_id: this.sessionId
-                })
+                }),
+                signal: this.abortController.signal
             });
 
             if (!response.ok) {
@@ -1298,6 +1556,9 @@ class SuperBizAgentApp {
             }
 
             let fullResponse = '';
+            let planSteps = [];      // 计划步骤列表
+            let executedSteps = [];  // 已执行步骤 [{step, result}]
+            let currentToolName = ''; // 当前工具名
 
             // 处理 SSE 流式响应
             const reader = response.body.getReader();
@@ -1312,8 +1573,8 @@ class SuperBizAgentApp {
                     if (done) {
                         // 流结束，更新最终内容
                         if (fullResponse) {
-                            console.log('AI Ops 流结束，更新最终内容，长度:', fullResponse.length);
-                            this.updateAIOpsMessage(loadingMessageElement, fullResponse, []);
+                            debugLog('AIOps流结束，更新最终内容，长度:', fullResponse.length);
+                            this.updateAIOpsMessage(loadingMessageElement, fullResponse, executedSteps);
                         }
                         break;
                     }
@@ -1329,18 +1590,18 @@ class SuperBizAgentApp {
                     for (const line of lines) {
                         if (line.trim() === '') continue;
                         
-                        console.log('[AI Ops SSE] 收到行:', line);
+                        debugLog('[AIOps] 收到行:', line);
                         
                         // 解析 SSE 格式
                         if (line.startsWith('id:')) {
                             continue;
                         } else if (line.startsWith('event:')) {
                             currentEvent = line.substring(6).trim();
-                            console.log('[AI Ops SSE] 事件类型:', currentEvent);
+                            debugLog('[AIOps] 事件类型:', currentEvent);
                             continue;
                         } else if (line.startsWith('data:')) {
                             const rawData = line.substring(5).trim();
-                            console.log('[AI Ops SSE] 数据:', rawData, ', currentEvent:', currentEvent);
+                            debugLog('[AIOps] 数据:', rawData, ', currentEvent:', currentEvent);
                             
                             // 解析可能包含多个JSON对象的数据
                             const processJsonMessages = (data) => {
@@ -1348,18 +1609,34 @@ class SuperBizAgentApp {
                                 const matches = data.match(jsonPattern);
                                 
                                 if (matches && matches.length > 0) {
-                                    console.log('[AI Ops SSE] 匹配到', matches.length, '个JSON对象');
+                                    debugLog('[AIOps] 匹配到', matches.length, '个JSON对象');
                                     for (const jsonStr of matches) {
                                         try {
                                             const sseMessage = JSON.parse(jsonStr);
                                             if (sseMessage.type === 'content') {
                                                 fullResponse += sseMessage.data || '';
                                             } else if (sseMessage.type === 'plan') {
-                                                // 处理计划创建事件
+                                                // 记录计划步骤
+                                                planSteps = (sseMessage.plan || []).map((step, i) => ({
+                                                    index: i + 1,
+                                                    text: step,
+                                                    status: 'pending'
+                                                }));
                                                 const planText = `\n\n## 📋 执行计划\n${sseMessage.message}\n\n`;
                                                 fullResponse += planText;
                                             } else if (sseMessage.type === 'step_complete') {
-                                                // 处理步骤完成事件
+                                                // 记录已完成的步骤
+                                                if (planSteps.length > 0) {
+                                                    const completedIndex = executedSteps.length;
+                                                    if (completedIndex < planSteps.length) {
+                                                        planSteps[completedIndex].status = 'done';
+                                                        planSteps[completedIndex].result = sseMessage.result_preview || '';
+                                                    }
+                                                }
+                                                executedSteps.push({
+                                                    step: sseMessage.current_step || sseMessage.message,
+                                                    result: sseMessage.result_preview || ''
+                                                });
                                                 const stepText = `\n✅ ${sseMessage.message}\n`;
                                                 fullResponse += stepText;
                                             } else if (sseMessage.type === 'status') {
@@ -1368,27 +1645,31 @@ class SuperBizAgentApp {
                                                 fullResponse += statusText;
                                             } else if (sseMessage.type === 'report') {
                                                 // 处理最终报告事件 - 流式输出
-                                                console.log('AI Ops 最终报告生成');
+                                                debugLog('AIOps最终报告生成');
                                                 const reportText = `\n\n## 🎯 诊断报告\n\n${sseMessage.report || ''}\n`;
                                                 fullResponse += reportText;
                                             } else if (sseMessage.type === 'complete') {
                                                 // 处理完成事件
-                                                console.log('AI Ops 诊断完成');
-                                                if (sseMessage.response) {
-                                                    fullResponse += `\n\n${sseMessage.response}`;
+                                                debugLog('AIOps诊断完成');
+                                                const report = sseMessage.response || sseMessage.diagnosis?.report || '';
+                                                if (report) {
+                                                    fullResponse += `\n\n${report}`;
                                                 }
-                                                this.updateAIOpsMessage(loadingMessageElement, fullResponse, []);
+                                                this.updateAIOpsMessage(loadingMessageElement, fullResponse, executedSteps);
+                                                if (sseMessage.skill_eligible) {
+                                                    this.addSkillPrecipitateButton(loadingMessageElement, sseMessage.session_id);
+                                                }
                                                 return true;
                                             } else if (sseMessage.type === 'done') {
-                                                console.log('AI Ops 流完成，最终内容长度:', fullResponse.length);
-                                                this.updateAIOpsMessage(loadingMessageElement, fullResponse, []);
+                                                debugLog('AIOps流完成，最终内容长度:', fullResponse.length);
+                                                this.updateAIOpsMessage(loadingMessageElement, fullResponse, executedSteps);
                                                 return true;
                                             } else if (sseMessage.type === 'error') {
-                                                throw new Error(sseMessage.data || sseMessage.message || '智能运维分析失败');
+                                                throw new AIOpsError(sseMessage.data || sseMessage.message || '智能运维分析失败');
                                             }
                                         } catch (e) {
-                                            if (e.message.includes('智能运维')) throw e;
-                                            console.log('[AI Ops SSE] 单个JSON解析失败:', jsonStr);
+                                            if (e instanceof AIOpsError) throw e;
+                                            debugLog('[AIOps] 单个JSON解析失败:', jsonStr);
                                         }
                                     }
                                     if (loadingMessageElement) {
@@ -1413,14 +1694,30 @@ class SuperBizAgentApp {
                                                 this.updateAIOpsStreamContent(loadingMessageElement, fullResponse);
                                             }
                                         } else if (sseMessage.type === 'plan') {
-                                            // 处理计划创建事件
+                                            // 记录计划步骤
+                                            planSteps = (sseMessage.plan || []).map((step, i) => ({
+                                                index: i + 1,
+                                                text: step,
+                                                status: 'pending'
+                                            }));
                                             const planText = `\n\n## 📋 执行计划\n${sseMessage.message}\n\n`;
                                             fullResponse += planText;
                                             if (loadingMessageElement) {
                                                 this.updateAIOpsStreamContent(loadingMessageElement, fullResponse);
                                             }
                                         } else if (sseMessage.type === 'step_complete') {
-                                            // 处理步骤完成事件
+                                            // 记录已完成的步骤
+                                            if (planSteps.length > 0) {
+                                                const idx = executedSteps.length;
+                                                if (idx < planSteps.length) {
+                                                    planSteps[idx].status = 'done';
+                                                    planSteps[idx].result = sseMessage.result_preview || '';
+                                                }
+                                            }
+                                            executedSteps.push({
+                                                step: sseMessage.current_step || sseMessage.message,
+                                                result: sseMessage.result_preview || ''
+                                            });
                                             const stepText = `\n✅ ${sseMessage.message}\n`;
                                             fullResponse += stepText;
                                             if (loadingMessageElement) {
@@ -1435,7 +1732,7 @@ class SuperBizAgentApp {
                                             }
                                         } else if (sseMessage.type === 'report') {
                                             // 处理最终报告事件 - 这是关键！
-                                            console.log('AI Ops 最终报告生成，流式输出中...');
+                                            debugLog('AIOps最终报告生成，流式输出中...');
                                             const reportText = `\n\n## 🎯 诊断报告\n\n${sseMessage.report || ''}\n`;
                                             fullResponse += reportText;
                                             if (loadingMessageElement) {
@@ -1443,19 +1740,23 @@ class SuperBizAgentApp {
                                             }
                                         } else if (sseMessage.type === 'complete') {
                                             // 处理完成事件
-                                            console.log('AI Ops 诊断完成，最终内容长度:', fullResponse.length);
-                                            if (sseMessage.response) {
-                                                fullResponse += `\n\n${sseMessage.response}`;
+                                            debugLog('AIOps诊断完成，最终内容长度:', fullResponse.length);
+                                            const report = sseMessage.response || sseMessage.diagnosis?.report || '';
+                                            if (report) {
+                                                fullResponse += `\n\n${report}`;
                                             }
                                             // 使用最终的完整内容更新消息
-                                            this.updateAIOpsMessage(loadingMessageElement, fullResponse, []);
+                                            this.updateAIOpsMessage(loadingMessageElement, fullResponse, executedSteps);
+                                            if (sseMessage.skill_eligible) {
+                                                this.addSkillPrecipitateButton(loadingMessageElement, sseMessage.session_id);
+                                            }
                                             return;
                                         } else if (sseMessage.type === 'done') {
-                                            console.log('AI Ops 流完成，最终内容长度:', fullResponse.length);
-                                            this.updateAIOpsMessage(loadingMessageElement, fullResponse, []);
+                                            debugLog('AIOps流完成，最终内容长度:', fullResponse.length);
+                                            this.updateAIOpsMessage(loadingMessageElement, fullResponse, executedSteps);
                                             return;
                                         } else if (sseMessage.type === 'error') {
-                                            throw new Error(sseMessage.data || sseMessage.message || '智能运维分析失败');
+                                            throw new AIOpsError(sseMessage.data || sseMessage.message || '智能运维分析失败');
                                         }
                                     } else {
                                         fullResponse += rawData;
@@ -1464,7 +1765,7 @@ class SuperBizAgentApp {
                                         }
                                     }
                                 } catch (e) {
-                                    if (e.message.includes('智能运维')) throw e;
+                                    if (e instanceof AIOpsError) throw e;
                                     // 非 JSON 格式，直接追加原始数据
                                     fullResponse += rawData;
                                     if (loadingMessageElement) {
@@ -1479,8 +1780,14 @@ class SuperBizAgentApp {
                 reader.releaseLock();
             }
         } catch (error) {
+            // Re-throw for triggerAIOps to handle
             throw error;
         }
+    }
+
+    // AIOps SSE JSON 解析异常检测辅助
+    _isAIOpsError(msg) {
+        return msg && typeof msg === 'object' && msg.type === 'error';
     }
 
     // 更新智能运维流式内容（实时显示）
@@ -1573,7 +1880,19 @@ class SuperBizAgentApp {
             details.forEach((detail, index) => {
                 const detailItem = document.createElement('div');
                 detailItem.className = 'detail-item';
-                detailItem.innerHTML = `<strong>步骤 ${index + 1}:</strong> ${this.escapeHtml(detail)}`;
+                if (typeof detail === 'object' && detail.step) {
+                    const stepText = detail.step || '';
+                    const resultText = detail.result || '';
+                    detailItem.innerHTML = `
+                        <div class="detail-step-header">
+                            <span class="detail-step-icon">✅</span>
+                            <strong>${this.escapeHtml(stepText)}</strong>
+                        </div>
+                        ${resultText ? `<div class="detail-step-result">${this.escapeHtml(resultText.substring(0, 200))}${resultText.length > 200 ? '...' : ''}</div>` : ''}
+                    `;
+                } else {
+                    detailItem.innerHTML = `<strong>步骤 ${index + 1}:</strong> ${this.escapeHtml(String(detail))}`;
+                }
                 detailsContent.appendChild(detailItem);
             });
 
@@ -1649,7 +1968,19 @@ class SuperBizAgentApp {
             details.forEach((detail, index) => {
                 const detailItem = document.createElement('div');
                 detailItem.className = 'detail-item';
-                detailItem.innerHTML = `<strong>步骤 ${index + 1}:</strong> ${this.escapeHtml(detail)}`;
+                if (typeof detail === 'object' && detail.step) {
+                    const stepText = detail.step || '';
+                    const resultText = detail.result || '';
+                    detailItem.innerHTML = `
+                        <div class="detail-step-header">
+                            <span class="detail-step-icon">✅</span>
+                            <strong>${this.escapeHtml(stepText)}</strong>
+                        </div>
+                        ${resultText ? `<div class="detail-step-result">${this.escapeHtml(resultText.substring(0, 200))}${resultText.length > 200 ? '...' : ''}</div>` : ''}
+                    `;
+                } else {
+                    detailItem.innerHTML = `<strong>步骤 ${index + 1}:</strong> ${this.escapeHtml(String(detail))}`;
+                }
                 detailsContent.appendChild(detailItem);
             });
 
@@ -1702,29 +2033,51 @@ class SuperBizAgentApp {
         if (this.navTabKnowledge) {
             this.navTabKnowledge.classList.toggle('active', page === 'knowledge');
         }
+        if (this.navTabSkills) {
+            this.navTabSkills.classList.toggle('active', page === 'skills');
+        }
 
         // Toggle visibility
-        const mainContent = document.querySelector('.main-content');
         const chatContainer = this.chatContainer;
         const knowledgeContainer = this.knowledgeContainer;
+        const skillsContainer = this.skillsContainer;
         const aiOpsBtn = document.getElementById('aiOpsSidebarBtn');
+
+        // Hide all
+        if (chatContainer) chatContainer.style.display = 'none';
+        if (knowledgeContainer) knowledgeContainer.style.display = 'none';
+        if (skillsContainer) skillsContainer.style.display = 'none';
+        if (aiOpsBtn) aiOpsBtn.style.display = 'none';
+        if (this.newChatBtn) this.newChatBtn.style.display = 'none';
+        const historySection = document.querySelector('.chat-history-section');
+        if (historySection) historySection.style.display = 'none';
 
         if (page === 'chat') {
             if (chatContainer) chatContainer.style.display = '';
-            if (knowledgeContainer) knowledgeContainer.style.display = 'none';
             if (aiOpsBtn) aiOpsBtn.style.display = '';
             if (this.newChatBtn) this.newChatBtn.style.display = '';
-            const historySection = document.querySelector('.chat-history-section');
             if (historySection) historySection.style.display = '';
-        } else {
-            if (chatContainer) chatContainer.style.display = 'none';
+        } else if (page === 'knowledge') {
             if (knowledgeContainer) knowledgeContainer.style.display = 'flex';
-            if (aiOpsBtn) aiOpsBtn.style.display = 'none';
-            if (this.newChatBtn) this.newChatBtn.style.display = 'none';
-            const historySection = document.querySelector('.chat-history-section');
-            if (historySection) historySection.style.display = 'none';
             this.loadKnowledgeFiles();
+        } else if (page === 'skills') {
+            if (skillsContainer) skillsContainer.style.display = 'flex';
+            this.loadSkills();
         }
+    }
+
+    // 移动端侧边栏切换
+    toggleSidebar() {
+        if (!this.sidebar) return;
+        const isOpen = this.sidebar.classList.toggle('open');
+        if (this.sidebarOverlay) {
+            this.sidebarOverlay.classList.toggle('active', isOpen);
+        }
+    }
+
+    closeSidebar() {
+        if (this.sidebar) this.sidebar.classList.remove('open');
+        if (this.sidebarOverlay) this.sidebarOverlay.classList.remove('active');
     }
 
     // ========== 会话同步 ==========
@@ -1745,7 +2098,7 @@ class SuperBizAgentApp {
             });
 
             if (response.ok) {
-                console.log('会话同步成功');
+                debugLog('会话同步成功');
             }
         } catch (e) {
             console.warn('会话同步失败（非致命）:', e);
@@ -1812,6 +2165,12 @@ class SuperBizAgentApp {
                 <span class="kf-col-chunks">${file.chunk_count}</span>
                 <span class="kf-col-time">${formattedTime}</span>
                 <div class="kf-col-action">
+                    <button class="kf-rename-btn" data-source="${this.escapeHtml(file.file_path)}" data-name="${this.escapeHtml(file.filename)}" title="重命名">
+                        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
                     <button class="kf-delete-btn" data-filename="${this.escapeHtml(file.filename)}" title="删除">
                         <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -1820,11 +2179,99 @@ class SuperBizAgentApp {
                 </div>
             `;
 
+            const renameBtn = item.querySelector('.kf-rename-btn');
+            renameBtn.addEventListener('click', () => {
+                const source = renameBtn.getAttribute('data-source');
+                const name = renameBtn.getAttribute('data-name');
+                this.renameKnowledgeSource(source, name);
+            });
+
             const deleteBtn = item.querySelector('.kf-delete-btn');
             deleteBtn.addEventListener('click', () => this.deleteKnowledgeFile(file.filename));
 
             this.knowledgeFileList.appendChild(item);
         });
+    }
+
+    async submitKnowledgeUrl() {
+        if (!this.knowledgeUrlInput) return;
+        const url = this.knowledgeUrlInput.value.trim();
+        if (!url) {
+            this.showNotification('请输入网页URL', 'error');
+            return;
+        }
+        if (!url.startsWith('http://') && !url.startsWith('https://')) {
+            this.showNotification('URL 必须以 http:// 或 https:// 开头', 'error');
+            return;
+        }
+
+        const title = this.knowledgeUrlTitle ? this.knowledgeUrlTitle.value.trim() : '';
+
+        if (this.knowledgeUrlSubmit) {
+            this.knowledgeUrlSubmit.disabled = true;
+            this.knowledgeUrlSubmit.textContent = '抓取中...';
+        }
+
+        try {
+            const body = { url };
+            if (title) body.title = title;
+
+            const response = await fetch(`${this.apiBaseUrl}/knowledge/url`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.detail || `HTTP ${response.status}`);
+            }
+
+            if (data.code === 200) {
+                this.showNotification(`网页已索引: ${data.data.title}，共 ${data.data.chunk_count} 个分块`, 'success');
+                this.knowledgeUrlInput.value = '';
+                if (this.knowledgeUrlTitle) this.knowledgeUrlTitle.value = '';
+                this.loadKnowledgeFiles();
+            } else {
+                throw new Error(data.message || '索引失败');
+            }
+        } catch (e) {
+            console.error('URL 索引失败:', e);
+            this.showNotification('抓取失败: ' + e.message, 'error');
+        } finally {
+            if (this.knowledgeUrlSubmit) {
+                this.knowledgeUrlSubmit.disabled = false;
+                this.knowledgeUrlSubmit.textContent = '抓取并索引';
+            }
+        }
+    }
+
+    async renameKnowledgeSource(oldSource, currentName) {
+        const newName = prompt('请输入新名称:', currentName);
+        if (!newName || newName.trim() === '' || newName.trim() === currentName) return;
+
+        try {
+            const response = await fetch(`${this.apiBaseUrl}/knowledge/rename`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ old_source: oldSource, new_name: newName.trim() }),
+            });
+
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.detail || `HTTP ${response.status}`);
+            }
+
+            if (data.code === 200) {
+                this.showNotification(`已重命名: ${currentName} -> ${newName.trim()}`, 'success');
+                this.loadKnowledgeFiles();
+            } else {
+                throw new Error(data.message || '重命名失败');
+            }
+        } catch (e) {
+            console.error('重命名失败:', e);
+            this.showNotification('重命名失败: ' + e.message, 'error');
+        }
     }
 
     getFileIconClass(ext) {
@@ -1852,7 +2299,7 @@ class SuperBizAgentApp {
     }
 
     async deleteKnowledgeFile(filename) {
-        if (!confirm(`确定要删除文件 "${filename}" 及其所有向量数据吗？`)) return;
+        if (!(await this.showConfirm(`确定要删除文件 "${filename}" 及其所有向量数据吗？`, true))) return;
 
         try {
             const response = await fetch(`${this.apiBaseUrl}/knowledge/files/${encodeURIComponent(filename)}`, {
@@ -1883,14 +2330,13 @@ class SuperBizAgentApp {
 
     async uploadKnowledgeFile(file) {
         // Validate
-        const allowedExts = ['.txt', '.md', '.markdown', '.pdf', '.docx', '.png', '.jpg', '.jpeg', '.bmp', '.gif'];
         const fileName = file.name.toLowerCase();
-        if (!allowedExts.some(ext => fileName.endsWith(ext))) {
+        if (!CONFIG.ALLOWED_EXTENSIONS.some(ext => fileName.endsWith('.' + ext))) {
             this.showNotification('不支持的文件格式', 'error');
             return;
         }
 
-        if (file.size > 50 * 1024 * 1024) {
+        if (file.size > CONFIG.MAX_FILE_SIZE) {
             this.showNotification('文件大小不能超过 50MB', 'error');
             return;
         }
@@ -1945,6 +2391,445 @@ class SuperBizAgentApp {
         if (this.knowledgeFileInput) this.knowledgeFileInput.value = '';
     }
 
+    // ========== 技能管理 ==========
+
+    async loadSkills() {
+        if (!this.skillsGrid) return;
+
+        try {
+            const category = this.skillCategoryFilter?.value || '';
+            const query = category ? `?category=${encodeURIComponent(category)}` : '';
+            const response = await fetch(`${this.apiBaseUrl}/skills${query}`);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+            const data = await response.json();
+            const skills = data.data?.skills || [];
+            this.renderSkillCards(skills);
+        } catch (e) {
+            console.error('加载技能列表失败:', e);
+            this.skillsGrid.innerHTML = '<div class="skills-empty"><p>加载失败，请稍后重试</p></div>';
+        }
+    }
+
+    renderSkillCards(skills) {
+        if (!this.skillsGrid) return;
+
+        if (!skills || skills.length === 0) {
+            this.skillsGrid.innerHTML = `
+                <div class="skills-empty">
+                    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M9.5 14.5L12 10l2.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" stroke-width="1.5"/>
+                    </svg>
+                    <p>暂无技能</p>
+                    <span>可以通过"从GitHub搜索"或"手动创建"添加技能</span>
+                </div>`;
+            return;
+        }
+
+        const categoryLabels = {
+            troubleshooting: '故障排查', monitoring: '监控', deployment: '部署',
+            networking: '网络', security: '安全', database: '数据库', general: '通用'
+        };
+        const sourceLabels = {
+            precipitated: 'AI沉淀', searched: 'GitHub', manual: '手动创建'
+        };
+
+        this.skillsGrid.innerHTML = skills.map(s => `
+            <div class="skill-card" data-skill-id="${this.escapeHtml(s.id)}">
+                <div class="skill-card-header">
+                    <span class="skill-card-name">${this.escapeHtml(s.name)}</span>
+                    <label class="skill-card-toggle" onclick="event.stopPropagation();">
+                        <input type="checkbox" ${s.enabled ? 'checked' : ''}
+                            onchange="window._app.toggleSkill('${this.escapeHtml(s.id)}', this.checked)">
+                        <span class="skill-toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="skill-card-description">${this.escapeHtml(s.description || '暂无描述')}</div>
+                <div class="skill-card-badges">
+                    <span class="skill-badge skill-badge-category">${categoryLabels[s.category] || s.category}</span>
+                    <span class="skill-badge skill-badge-source-${s.source_type}">${sourceLabels[s.source_type] || s.source_type}</span>
+                    ${(s.tags || []).map(t => `<span class="skill-badge" style="background:#f1f3f4;color:#5f6368;">${this.escapeHtml(t)}</span>`).join('')}
+                </div>
+                <div class="skill-card-footer">
+                    <div class="skill-card-stats">
+                        <span class="skill-card-stat">
+                            <svg viewBox="0 0 24 24" fill="none" width="14" height="14"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/><path d="M12 6v6l4 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                            ${s.usage_count || 0}次
+                        </span>
+                        <span class="skill-card-stat">
+                            <svg viewBox="0 0 24 24" fill="none" width="14" height="14"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 4L12 14.01l-3-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            ${Math.round(s.success_rate * 100)}%
+                        </span>
+                    </div>
+                    <div class="skill-card-actions">
+                        <button class="skill-action-btn" title="查看详情" onclick="window._app.openSkillDetail('${this.escapeHtml(s.id)}')">
+                            <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="5" r="1.5" fill="currentColor"/><circle cx="12" cy="19" r="1.5" fill="currentColor"/></svg>
+                        </button>
+                        <button class="skill-action-btn delete" title="删除" onclick="event.stopPropagation(); window._app.deleteSkill('${this.escapeHtml(s.id)}')">
+                            <svg viewBox="0 0 24 24" fill="none" width="16" height="16"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+
+        // Click handler for detail view
+        this.skillsGrid.querySelectorAll('.skill-card').forEach(card => {
+            card.addEventListener('click', (e) => {
+                if (e.target.closest('.skill-card-toggle') || e.target.closest('.skill-action-btn')) return;
+                const skillId = card.dataset.skillId;
+                this.openSkillDetail(skillId);
+            });
+        });
+    }
+
+    searchSkills() {
+        const query = this.skillSearchInput?.value.trim();
+        if (!query) {
+            this.loadSkills();
+            return;
+        }
+
+        fetch(`${this.apiBaseUrl}/skills/search`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query, top_k: 10 }),
+        })
+        .then(r => r.json())
+        .then(data => {
+            const skills = data.data?.skills || [];
+            this.renderSkillCards(skills);
+        })
+        .catch(e => {
+            console.error('技能搜索失败:', e);
+            this.showNotification('搜索失败: ' + e.message, 'error');
+        });
+    }
+
+    // GitHub 搜索弹窗
+    openGithubSearchModal() {
+        if (this.githubSearchModal) {
+            this.githubSearchModal.style.display = 'flex';
+            if (this.githubSearchInput) this.githubSearchInput.value = '';
+            if (this.githubSearchResults) this.githubSearchResults.innerHTML = '';
+        }
+    }
+
+    closeGithubSearchModal() {
+        if (this.githubSearchModal) this.githubSearchModal.style.display = 'none';
+    }
+
+    async searchGithubSkills() {
+        const query = this.githubSearchInput?.value.trim();
+        if (!query) {
+            this.showNotification('请输入搜索关键词', 'warning');
+            return;
+        }
+
+        if (this.githubSearchResults) {
+            this.githubSearchResults.innerHTML = '<p style="text-align:center;color:#5f6368;padding:20px;">搜索中...</p>';
+        }
+
+        try {
+            const response = await fetch(`${this.apiBaseUrl}/skills/search-github`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query, top_k: 10 }),
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+            const data = await response.json();
+            const repos = data.data?.repos || [];
+            this.renderGithubSearchResults(repos);
+        } catch (e) {
+            console.error('GitHub搜索失败:', e);
+            if (this.githubSearchResults) {
+                this.githubSearchResults.innerHTML = '<p style="text-align:center;color:#ea4335;padding:20px;">搜索失败</p>';
+            }
+        }
+    }
+
+    renderGithubSearchResults(repos) {
+        if (!this.githubSearchResults) return;
+
+        if (!repos.length) {
+            this.githubSearchResults.innerHTML = '<p style="text-align:center;color:#9aa0a6;padding:20px;">未找到相关 MCP Server</p>';
+            return;
+        }
+
+        this.githubSearchResults.innerHTML = repos.map(r => `
+            <div class="github-repo-item">
+                <div class="github-repo-name">
+                    <a href="${this.escapeHtml(r.html_url)}" target="_blank" rel="noopener">${this.escapeHtml(r.full_name)}</a>
+                </div>
+                <div class="github-repo-desc">${this.escapeHtml(r.description || '暂无描述')}</div>
+                <div class="github-repo-meta">
+                    <span class="github-repo-stars">
+                        <svg viewBox="0 0 24 24" fill="none" width="14" height="14"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14l-5-4.87 6.91-1.01L12 2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                        ${r.stargazers_count}
+                    </span>
+                    <span>${this.escapeHtml(r.language || 'N/A')}</span>
+                    <span>${r.updated_at ? new Date(r.updated_at).toLocaleDateString() : ''}</span>
+                </div>
+                <button class="github-repo-install-btn" onclick="window._app.installGithubSkill(${encodeURIComponent(JSON.stringify(r))})">安装技能</button>
+            </div>
+        `).join('');
+    }
+
+    async installGithubSkill(repo) {
+        // repo may arrive as a URL-encoded JSON string from inline onclick
+        if (typeof repo === 'string') {
+            try { repo = JSON.parse(decodeURIComponent(repo)); } catch (e) {}
+        }
+        try {
+            const response = await fetch(`${this.apiBaseUrl}/skills/install-github`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(repo),
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+            const data = await response.json();
+            if (data.code === 200) {
+                this.showNotification(`技能 "${data.data.name}" 安装成功`, 'success');
+                this.closeGithubSearchModal();
+                this.loadSkills();
+            } else {
+                throw new Error(data.message || '安装失败');
+            }
+        } catch (e) {
+            console.error('安装技能失败:', e);
+            this.showNotification('安装失败: ' + e.message, 'error');
+        }
+    }
+
+    // 手动创建技能弹窗
+    openCreateSkillModal() {
+        if (this.skillCreateModal) {
+            this.skillCreateModal.style.display = 'flex';
+            // Clear form
+            const ids = ['skillFormName', 'skillFormDescription', 'skillFormPromptTemplate', 'skillFormToolChain', 'skillFormToolCode', 'skillFormTags'];
+            ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            const cat = document.getElementById('skillFormCategory');
+            if (cat) cat.value = 'general';
+    }
+
+    closeCreateSkillModal() {
+        if (this.skillCreateModal) this.skillCreateModal.style.display = 'none';
+    }
+
+    async createSkill() {
+        const name = document.getElementById('skillFormName')?.value.trim();
+        if (!name) {
+            this.showNotification('请输入技能名称', 'warning');
+            return;
+        }
+
+        const payload = {
+            name,
+            description: document.getElementById('skillFormDescription')?.value.trim() || '',
+            category: document.getElementById('skillFormCategory')?.value || 'general',
+            prompt_template: document.getElementById('skillFormPromptTemplate')?.value.trim() || null,
+            tool_chain_description: document.getElementById('skillFormToolChain')?.value.trim() || null,
+            tool_code: document.getElementById('skillFormToolCode')?.value.trim() || null,
+            tags: document.getElementById('skillFormTags')?.value.trim()
+                ? document.getElementById('skillFormTags').value.split(',').map(t => t.trim()).filter(Boolean)
+                : [],
+        };
+
+        try {
+            const response = await fetch(`${this.apiBaseUrl}/skills`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+            const data = await response.json();
+            if (data.code === 200) {
+                this.showNotification(`技能 "${data.data.name}" 创建成功`, 'success');
+                this.closeCreateSkillModal();
+                this.loadSkills();
+            } else {
+                throw new Error(data.message || '创建失败');
+            }
+        } catch (e) {
+            console.error('创建技能失败:', e);
+            this.showNotification('创建失败: ' + e.message, 'error');
+        }
+    }
+
+    // 技能详情弹窗
+    async openSkillDetail(skillId) {
+        try {
+            const response = await fetch(`${this.apiBaseUrl}/skills/${encodeURIComponent(skillId)}`);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+            const data = await response.json();
+            const skill = data.data;
+            if (!skill) throw new Error('技能不存在');
+
+            const categoryLabels = {
+                troubleshooting: '故障排查', monitoring: '监控', deployment: '部署',
+                networking: '网络', security: '安全', database: '数据库', general: '通用'
+            };
+            const sourceLabels = {
+                precipitated: 'AI沉淀', searched: 'GitHub', manual: '手动创建'
+            };
+
+            if (document.getElementById('skillDetailName')) {
+                document.getElementById('skillDetailName').textContent = skill.name;
+            }
+
+            if (this.skillDetailBody || document.getElementById('skillDetailBody')) {
+                const body = this.skillDetailBody || document.getElementById('skillDetailBody');
+                body.innerHTML = `
+                    <div class="skill-detail-section">
+                        <h4>描述</h4>
+                        <p>${this.escapeHtml(skill.description || '暂无描述')}</p>
+                    </div>
+                    <div class="skill-detail-section">
+                        <h4>分类 / 来源</h4>
+                        <div class="skill-card-badges">
+                            <span class="skill-badge skill-badge-category">${categoryLabels[skill.category] || skill.category}</span>
+                            <span class="skill-badge skill-badge-source-${skill.source_type}">${sourceLabels[skill.source_type] || skill.source_type}</span>
+                        </div>
+                    </div>
+                    ${skill.prompt_template ? `
+                    <div class="skill-detail-section">
+                        <h4>提示模板</h4>
+                        <pre>${this.escapeHtml(skill.prompt_template)}</pre>
+                    </div>` : ''}
+                    ${skill.tool_chain_description ? `
+                    <div class="skill-detail-section">
+                        <h4>工具链</h4>
+                        <p>${this.escapeHtml(skill.tool_chain_description)}</p>
+                    </div>` : ''}
+                    ${skill.tags && skill.tags.length > 0 ? `
+                    <div class="skill-detail-section">
+                        <h4>标签</h4>
+                        <div class="skill-detail-tags">
+                            ${skill.tags.map(t => `<span class="skill-detail-tag">${this.escapeHtml(t)}</span>`).join('')}
+                        </div>
+                    </div>` : ''}
+                    <div class="skill-detail-section">
+                        <h4>统计</h4>
+                        <p>使用次数: ${skill.usage_count || 0} / 成功率: ${Math.round(skill.success_rate * 100)}%</p>
+                    </div>
+                    <button class="skill-precipitate-btn" onclick="window._app.deleteSkill('${this.escapeHtml(skill.id)}'); window._app.closeSkillDetailModal();">删除此技能</button>
+                `;
+            }
+
+            if (this.skillDetailModal) this.skillDetailModal.style.display = 'flex';
+        } catch (e) {
+            console.error('获取技能详情失败:', e);
+            this.showNotification('获取详情失败: ' + e.message, 'error');
+        }
+    }
+
+    closeSkillDetailModal() {
+        if (this.skillDetailModal) this.skillDetailModal.style.display = 'none';
+    }
+
+    async toggleSkill(skillId, enabled) {
+        try {
+            const response = await fetch(`${this.apiBaseUrl}/skills/${encodeURIComponent(skillId)}/toggle?enabled=${enabled}`, {
+                method: 'PATCH',
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            this.showNotification(enabled ? '技能已启用' : '技能已禁用', 'success');
+        } catch (e) {
+            console.error('切换技能状态失败:', e);
+            this.showNotification('操作失败: ' + e.message, 'error');
+            this.loadSkills();
+        }
+    }
+
+    async deleteSkill(skillId) {
+        if (!(await this.showConfirm('确定要删除此技能吗？此操作不可恢复。', true))) return;
+
+        try {
+            const response = await fetch(`${this.apiBaseUrl}/skills/${encodeURIComponent(skillId)}`, {
+                method: 'DELETE',
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            this.showNotification('技能已删除', 'success');
+            this.loadSkills();
+        } catch (e) {
+            console.error('删除技能失败:', e);
+            this.showNotification('删除失败: ' + e.message, 'error');
+        }
+    }
+
+    async precipitateSkill(sessionId) {
+        try {
+            this.showNotification('正在从会话中提取技能...', 'info');
+            const response = await fetch(`${this.apiBaseUrl}/skills/precipitate`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session_id: sessionId }),
+            });
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                throw new Error(errData.detail || `HTTP ${response.status}`);
+            }
+
+            const data = await response.json();
+            if (data.code === 200) {
+                this.showNotification(`技能 "${data.data.name}" 沉淀成功`, 'success');
+                this.loadSkills();
+            } else {
+                throw new Error(data.message || '沉淀失败');
+            }
+        } catch (e) {
+            console.error('技能沉淀失败:', e);
+            this.showNotification('沉淀失败: ' + e.message, 'error');
+        }
+    }
+
+    // ========== 工具调用可视化 ==========
+
+    showToolCallIndicator(messageElement, toolName, status) {
+        if (!messageElement) return;
+        const container = messageElement.querySelector('.tool-calls-container');
+        if (!container) return;
+
+        // Check if indicator for this tool already exists
+        let indicator = container.querySelector(`[data-tool="${this.escapeHtml(toolName)}"]`);
+        if (!indicator) {
+            indicator = document.createElement('div');
+            indicator.className = 'tool-call-indicator';
+            indicator.setAttribute('data-tool', toolName);
+            indicator.innerHTML = `
+                <span class="tool-call-icon">${status === 'done' ? '✅' : '🔧'}</span>
+                <span class="tool-call-name">${this.escapeHtml(toolName)}</span>
+                <span class="tool-call-status">${status === 'done' ? '完成' : '调用中...'}</span>
+            `;
+            container.appendChild(indicator);
+        } else if (status === 'done') {
+            indicator.querySelector('.tool-call-icon').textContent = '✅';
+            indicator.querySelector('.tool-call-status').textContent = '完成';
+            indicator.classList.add('done');
+        }
+    }
+
+    attachToolCallIndicators(messageElement) {
+        if (!messageElement) return;
+        // Ensure the tool-calls-container exists
+        const contentWrapper = messageElement.querySelector('.message-content-wrapper');
+        if (!contentWrapper) return;
+        let container = messageElement.querySelector('.tool-calls-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.className = 'tool-calls-container';
+            contentWrapper.insertBefore(container, contentWrapper.firstChild);
+        }
+    }
+
     // ========== 代码块复制按钮 ==========
 
     addCopyButtons(container) {
@@ -1966,7 +2851,7 @@ class SuperBizAgentApp {
                     }, 2000);
                 }).catch(() => {
                     btn.textContent = '失败';
-                    setTimeout(() => { btn.textContent = '复制'; }, 2000);
+                    setTimeout(() => { btn.textContent = '复制'; }, CONFIG.COPY_BUTTON_RESTORE);
                 });
             });
             pre.style.position = 'relative';
@@ -1979,6 +2864,12 @@ class SuperBizAgentApp {
         if (this.isStreaming) {
             this.showNotification('请等待当前操作完成', 'warning');
             return;
+        }
+
+        // 如果当前有对话内容，弹窗确认
+        if (this.currentChatHistory.length > 0) {
+            const confirmed = await this.showConfirm('当前对话将被保存到历史记录并清空，确定要开始智能诊断吗？');
+            if (!confirmed) return;
         }
 
         // 新建对话
@@ -1995,6 +2886,10 @@ class SuperBizAgentApp {
         try {
             await this.sendAIOpsRequest(loadingMessage);
         } catch (error) {
+            if (error.name === 'AbortError') {
+                debugLog('AIOps请求已被用户停止');
+                return;
+            }
             console.error('智能运维分析失败:', error);
             // 更新消息为错误信息
             if (loadingMessage) {
@@ -2008,6 +2903,24 @@ class SuperBizAgentApp {
             this.currentAIOpsMessage = null;
             this.updateUI();
         }
+    }
+
+    addSkillPrecipitateButton(messageElement, sessionId) {
+        if (!messageElement || !sessionId) return;
+        const contentEl = messageElement.querySelector('.message-content');
+        if (!contentEl) return;
+
+        const btnContainer = document.createElement('div');
+        btnContainer.className = 'skill-precipitate-container';
+        btnContainer.innerHTML = `
+            <button class="skill-precipitate-btn" onclick="window._app.precipitateSkill('${this.escapeHtml(sessionId)}')">
+                <svg viewBox="0 0 24 24" fill="none" width="16" height="16">
+                    <path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                沉淀为技能
+            </button>
+        `;
+        contentEl.appendChild(btnContainer);
     }
 
     // 显示/隐藏加载遮罩层

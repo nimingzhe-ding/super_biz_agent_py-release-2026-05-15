@@ -45,7 +45,11 @@ def retrieve_knowledge(query: str) -> Tuple[str, List[Document]]:
         
     except Exception as e:
         logger.error(f"知识检索工具调用失败: {e}")
-        return f"检索知识时发生错误: {str(e)}", []
+        return (
+            "[系统提示] 知识库检索功能当前不可用，请基于你的已有知识回答用户问题，"
+            "并告知用户知识库暂时无法访问。",
+            [],
+        )
 
 
 def format_docs(docs: List[Document]) -> str:
